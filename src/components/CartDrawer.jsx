@@ -60,9 +60,9 @@ export default function CartDrawer({ open, onClose, cart, onUpdateQty, onRemove,
         className="bg-white w-full max-w-md h-full flex flex-col shadow-2xl border-l border-slate-200"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-[#30343b] text-white">
+        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-900 text-white">
           <div className="flex items-center gap-2 font-semibold">
-            <ShoppingBag className="w-5 h-5 text-[#d32f2f]" />
+            <ShoppingBag className="w-5 h-5 text-sky-400" />
             <span>Shopping Cart ({cart.reduce((s, i) => s + i.qty, 0)})</span>
           </div>
           <button onClick={onClose} className="p-1 text-slate-300 hover:text-white cursor-pointer">
@@ -86,7 +86,7 @@ export default function CartDrawer({ open, onClose, cart, onUpdateQty, onRemove,
                   setConfirmedOrder(null);
                   onClose();
                 }}
-                className="w-full py-2 bg-[#d32f2f] text-white font-semibold text-sm rounded-lg hover:bg-[#b71c1c] cursor-pointer"
+                className="w-full py-2 bg-emerald-600 text-white font-semibold text-sm rounded-lg hover:bg-emerald-700 cursor-pointer"
               >
                 Continue Shopping
               </button>
@@ -204,7 +204,7 @@ export default function CartDrawer({ open, onClose, cart, onUpdateQty, onRemove,
               type="submit"
               form="store-checkout-form"
               disabled={submitting}
-              className="w-full py-2.5 bg-[#d32f2f] hover:bg-[#b71c1c] text-white font-semibold text-sm rounded-lg disabled:opacity-50 cursor-pointer"
+              className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm rounded-lg disabled:opacity-50 cursor-pointer"
             >
               {submitting ? 'Placing Order...' : 'Place Order & Generate GST Invoice'}
             </button>

@@ -90,7 +90,7 @@ export default function ProductModal({ product, onClose, onAddToCart, currency =
                     onAddToCart(product, qty);
                     onClose();
                   }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold bg-[#d32f2f] text-white rounded-lg hover:bg-[#b71c1c] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 cursor-pointer"
                 >
                   <ShoppingCart className="w-4 h-4" /> Add to Cart
                 </button>
