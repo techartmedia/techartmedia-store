@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { X, ShoppingCart, Cpu, Package, MapPin, ShieldCheck } from 'lucide-react';
+import { X, ShoppingCart, Package, MapPin, ShieldCheck } from 'lucide-react';
 import { formatRs } from '../storeApi';
+import ComponentImage from './ComponentImage';
 
 export default function ProductModal({ product, onClose, onAddToCart, currency = '₹' }) {
   const [qty, setQty] = useState(1);
@@ -24,8 +25,8 @@ export default function ProductModal({ product, onClose, onAddToCart, currency =
 
         <div className="p-6 space-y-5">
           <div className="flex items-start gap-4">
-            <div className="w-24 h-24 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0">
-              <Cpu className="w-10 h-10 text-slate-400" />
+            <div className="w-24 h-24 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center p-2 shrink-0 overflow-hidden">
+              <ComponentImage src={product.image_url} alt={product.name} iconClassName="w-10 h-10 text-slate-400" />
             </div>
             <div className="space-y-1">
               <h2 className="text-lg font-bold text-slate-900">{product.name}</h2>

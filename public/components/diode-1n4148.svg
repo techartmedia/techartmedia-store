@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" fill="none">
+  <rect width="320" height="320" rx="20" fill="#fef2f2"/>
+  
+    <rect x="36" y="155" width="248" height="10" rx="5" fill="#94a3b8"/>
+    <rect x="100" y="128" width="120" height="64" rx="12" fill="#f97316" stroke="#c2410c" stroke-width="3"/>
+    <rect x="108" y="128" width="24" height="64" fill="#0f172a"/>
+    <rect x="136" y="136" width="70" height="14" rx="4" fill="#fdba74" opacity="0.6"/>
+    <text x="160" y="242" text-anchor="middle" font-family="monospace" font-size="14" font-weight="bold" fill="#9a3412">1N4148 FAST DIODE</text>
+  
+</svg>

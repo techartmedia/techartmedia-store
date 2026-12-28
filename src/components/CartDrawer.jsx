@@ -1,58 +1,18 @@
-import React, { useMemo, useState } from 'react';
-import { X, Trash2, Plus, Minus, ShoppingBag, CheckCircle2 } from 'lucide-react';
-import { formatRs, placeStoreOrder } from '../storeApi';
+import React, { useMemo } from 'react';
+import { X, Trash2, Plus, Minus, ShoppingBag, Lock, ArrowRight, ShieldCheck, Truck } from 'lucide-react';
+import { calculateOrderFinancials, formatRs } from '../storeApi';
+import ComponentImage from './ComponentImage';
 
-export default function CartDrawer({ open, onClose, cart, onUpdateQty, onRemove, onClear, onOrderSuccess, currency = '₹' }) {
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
-  const [customerGstin, setCustomerGstin] = useState('');
-  const [notes, setNotes] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('UPI');
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
-  const [confirmedOrder, setConfirmedOrder] = useState(null);
+const FREE_SHIPPING_THRESHOLD = 1500;
 
-  const totals = useMemo(() => {
-    let subtotal = 0;
-    let tax = 0;
-    for (const item of cart) {
-      const base = item.qty * Number(item.sell_price);
-      const t = base * (Number(item.tax_rate) / 100);
-      subtotal += base;
-      tax += t;
-    }
-    return {
-      subtotal: +subtotal.toFixed(2),
-      tax: +tax.toFixed(2),
-      total: +(subtotal + tax).toFixed(2)
-    };
-  }, [cart]);
+export default function CartDrawer({ open, onClose, cart, onUpdateQty, onRemove, onClear, onProceedCheckout, currency = '₹' }) {
+  const fin = useMemo(() => calculateOrderFinancials(cart), [cart]);
 
   if (!open) return null;
 
-  const handleCheckout = async (e) => {
-    e.preventDefault();
-    if (cart.length === 0) return;
-    setError('');
-    setSubmitting(true);
-    try {
-      const inv = await placeStoreOrder({
-        customerName,
-        customerPhone,
-        customerGstin,
-        notes,
-        paymentMethod,
-        items: cart
-      });
-      setConfirmedOrder(inv);
-      onClear();
-      onOrderSuccess?.();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  const totalQty = cart.reduce((s, i) => s + i.qty, 0);
+  const freeShippingRemaining = Math.max(0, +(FREE_SHIPPING_THRESHOLD - fin.grandTotal).toFixed(2));
+  const progressPct = Math.min(100, Math.round((fin.grandTotal / FREE_SHIPPING_THRESHOLD) * 100));
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/55 backdrop-blur-xs" onClick={onClose}>
@@ -60,154 +20,144 @@ export default function CartDrawer({ open, onClose, cart, onUpdateQty, onRemove,
         className="bg-white w-full max-w-md h-full flex flex-col shadow-2xl border-l border-slate-200"
         onClick={(e) => e.stopPropagation()}
       >
+        {/* Header */}
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-900 text-white">
           <div className="flex items-center gap-2 font-semibold">
             <ShoppingBag className="w-5 h-5 text-sky-400" />
-            <span>Shopping Cart ({cart.reduce((s, i) => s + i.qty, 0)})</span>
+            <span>Shopping Cart ({totalQty})</span>
           </div>
-          <button onClick={onClose} className="p-1 text-slate-300 hover:text-white cursor-pointer">
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-3">
+            {cart.length > 0 && (
+              <button
+                onClick={onClear}
+                className="text-[11px] text-slate-300 hover:text-rose-300 cursor-pointer"
+              >
+                Clear All
+              </button>
+            )}
+            <button onClick={onClose} className="p-1 text-slate-300 hover:text-white cursor-pointer">
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
-          {confirmedOrder ? (
-            <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-5 text-center space-y-3">
-              <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
-              <div className="text-lg font-bold text-slate-900">Order Confirmed!</div>
-              <div className="text-sm text-slate-700">
-                GST Invoice <span className="font-mono font-bold">{confirmedOrder.invoice_no}</span> has been generated and synced to TechArtMedia CircuitDesk.
-              </div>
-              <div className="text-base font-bold text-emerald-700">
-                Total: {formatRs(confirmedOrder.total_amount, currency)} ({confirmedOrder.status})
-              </div>
-              <button
-                onClick={() => {
-                  setConfirmedOrder(null);
-                  onClose();
-                }}
-                className="w-full py-2 bg-emerald-600 text-white font-semibold text-sm rounded-lg hover:bg-emerald-700 cursor-pointer"
-              >
-                Continue Shopping
-              </button>
+        {/* Free Shipping Progress */}
+        {cart.length > 0 && (
+          <div className="px-5 py-2.5 bg-sky-50/70 border-b border-sky-100 space-y-1.5">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-slate-700">
+              <Truck className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+              {freeShippingRemaining === 0 ? (
+                <span className="text-emerald-700 font-semibold">You unlocked FREE Standard Courier shipping!</span>
+              ) : (
+                <span>
+                  Add <span className="font-bold text-slate-900">{formatRs(freeShippingRemaining, currency)}</span> more for FREE standard shipping
+                </span>
+              )}
             </div>
-          ) : cart.length === 0 ? (
-            <div className="py-16 text-center text-sm text-slate-400">
-              Your cart is empty. Add electronic components from the catalog.
+            <div className="h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
+              <div
+                className={`h-full transition-all duration-300 ${freeShippingRemaining === 0 ? 'bg-emerald-500' : 'bg-sky-500'}`}
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Cart Items */}
+        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          {cart.length === 0 ? (
+            <div className="py-20 text-center space-y-2">
+              <ShoppingBag className="w-10 h-10 text-slate-300 mx-auto" />
+              <div className="text-sm font-medium text-slate-500">Your cart is empty</div>
+              <div className="text-xs text-slate-400">Add electronic components from the catalog to begin checkout.</div>
             </div>
           ) : (
-            <>
-              <div className="divide-y divide-slate-100">
-                {cart.map((item) => (
-                  <div key={item.id} className="py-3 flex items-start justify-between gap-3">
-                    <div className="min-w-0">
+            <div className="divide-y divide-slate-100">
+              {cart.map((item) => {
+                const lineBase = item.qty * Number(item.sell_price);
+                const lineIncl = lineBase * (1 + Number(item.tax_rate) / 100);
+                return (
+                  <div key={item.id} className="py-3.5 flex items-start gap-3">
+                    <div className="w-14 h-14 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center p-1.5 shrink-0 overflow-hidden">
+                      <ComponentImage src={item.image_url} alt={item.name} iconClassName="w-6 h-6 text-slate-400" />
+                    </div>
+                    <div className="min-w-0 flex-1">
                       <div className="text-sm font-semibold text-slate-900 truncate">{item.name}</div>
-                      <div className="text-xs text-slate-500 font-mono">
+                      <div className="text-[11px] text-slate-500 font-mono">
                         {item.mpn || item.sku} • {formatRs(item.sell_price, currency)} + {item.tax_rate}% GST
                       </div>
-                      <div className="flex items-center gap-1.5 mt-2">
-                        <button
-                          onClick={() => onUpdateQty(item.id, item.qty - 1)}
-                          className="p-1 rounded bg-slate-100 hover:bg-slate-200 cursor-pointer"
-                        >
-                          <Minus className="w-3 h-3" />
-                        </button>
-                        <span className="text-xs font-semibold px-2">{item.qty}</span>
-                        <button
-                          onClick={() => onUpdateQty(item.id, item.qty + 1)}
-                          className="p-1 rounded bg-slate-100 hover:bg-slate-200 cursor-pointer"
-                        >
-                          <Plus className="w-3 h-3" />
-                        </button>
+                      <div className="flex items-center gap-2 mt-2">
+                        <div className="inline-flex items-center border border-slate-200 rounded-lg overflow-hidden">
+                          <button
+                            onClick={() => onUpdateQty(item.id, item.qty - 1)}
+                            className="p-1.5 bg-slate-50 hover:bg-slate-100 cursor-pointer"
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <span className="text-xs font-semibold px-2.5">{item.qty}</span>
+                          <button
+                            onClick={() => onUpdateQty(item.id, item.qty + 1)}
+                            disabled={item.qty >= item.stock_qty}
+                            className="p-1.5 bg-slate-50 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                        </div>
+                        <span className="text-[10px] text-slate-400">Max {item.stock_qty}</span>
                       </div>
                     </div>
                     <div className="text-right shrink-0">
-                      <div className="text-sm font-bold text-[#d32f2f]">
-                        {formatRs(item.qty * item.sell_price, currency)}
-                      </div>
+                      <div className="text-sm font-bold text-slate-900">{formatRs(lineBase, currency)}</div>
+                      <div className="text-[10px] text-slate-500">{formatRs(lineIncl, currency)} incl. GST</div>
                       <button
                         onClick={() => onRemove(item.id)}
-                        className="text-slate-400 hover:text-rose-600 mt-2 cursor-pointer"
+                        title="Remove item"
+                        className="text-slate-400 hover:text-rose-600 mt-1.5 cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
-                ))}
-              </div>
-
-              <form id="store-checkout-form" onSubmit={handleCheckout} className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
-                <div className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                  Delivery & GST Billing Details
-                </div>
-                {error && <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200 p-2 rounded">{error}</div>}
-                <input
-                  required
-                  placeholder="Full Name / Company Name *"
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-                />
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    required
-                    placeholder="Phone / WhatsApp *"
-                    value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
-                  />
-                  <input
-                    placeholder="GSTIN (optional)"
-                    value={customerGstin}
-                    onChange={(e) => setCustomerGstin(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
-                  />
-                </div>
-                <select
-                  value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value)}
-                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
-                >
-                  <option value="UPI">UPI (Paytm / GPay / PhonePe)</option>
-                  <option value="Card">Credit / Debit Card</option>
-                  <option value="Bank Transfer">NEFT / RTGS / IMPS</option>
-                  <option value="Pay on Delivery / Credit">Pay on Delivery / Credit</option>
-                </select>
-                <input
-                  placeholder="Delivery address or order notes"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
-                />
-              </form>
-            </>
+                );
+              })}
+            </div>
           )}
         </div>
 
-        {cart.length > 0 && !confirmedOrder && (
-          <div className="p-5 border-t border-slate-200 bg-white space-y-3">
+        {/* Financial Summary & Checkout CTA */}
+        {cart.length > 0 && (
+          <div className="p-5 border-t border-slate-200 bg-slate-50 space-y-3">
             <div className="space-y-1 text-xs text-slate-600">
               <div className="flex justify-between">
                 <span>Subtotal (Excl. GST)</span>
-                <span>{formatRs(totals.subtotal, currency)}</span>
+                <span>{formatRs(fin.subtotal, currency)}</span>
               </div>
               <div className="flex justify-between">
-                <span>GST</span>
-                <span>{formatRs(totals.tax, currency)}</span>
+                <span>CGST + SGST</span>
+                <span>{formatRs(fin.tax, currency)} ({formatRs(fin.cgst, currency)} + {formatRs(fin.sgst, currency)})</span>
               </div>
-              <div className="flex justify-between text-base font-bold text-slate-900 pt-1 border-t border-slate-200">
-                <span>Total (Incl. GST)</span>
-                <span className="text-[#d32f2f]">{formatRs(totals.total, currency)}</span>
+              <div className="flex justify-between text-base font-bold text-slate-900 pt-1.5 border-t border-slate-200">
+                <span>Order Total (Incl. GST)</span>
+                <span className="text-emerald-700">{formatRs(fin.grandTotal, currency)}</span>
               </div>
             </div>
+
             <button
-              type="submit"
-              form="store-checkout-form"
-              disabled={submitting}
-              className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm rounded-lg disabled:opacity-50 cursor-pointer"
+              onClick={() => {
+                onClose();
+                onProceedCheckout();
+              }}
+              className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm rounded-xl flex items-center justify-center gap-2 shadow-xs cursor-pointer transition"
             >
-              {submitting ? 'Placing Order...' : 'Place Order & Generate GST Invoice'}
+              <Lock className="w-4 h-4" />
+              Proceed to Secure Checkout
+              <ArrowRight className="w-4 h-4" />
             </button>
+
+            <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-500">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+              <span>GST Tax Invoice • UPI / Cards / Net Banking / COD</span>
+            </div>
           </div>
         )}
       </div>

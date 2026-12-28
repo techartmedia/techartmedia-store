@@ -1,38 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Search, ShoppingCart, Phone, Heart, ChevronDown, Menu, X, Cpu, Zap, ShieldCheck,
-  Truck, FileText, Building2, Layers, Radio, Monitor, Cable, Gauge, Wrench, ArrowRight, ExternalLink
+  Truck, FileText, Building2, Layers, Radio, Monitor, Cable, Gauge, Wrench, User, Shield
 } from 'lucide-react';
+import { supabase } from './supabase';
 import { fetchStoreData, formatRs } from './storeApi';
 import CartDrawer from './components/CartDrawer';
+import CheckoutModal from './components/CheckoutModal';
+import AccountModal from './components/AccountModal';
+import AdminPanel from './components/AdminPanel';
 import ProductModal from './components/ProductModal';
-
-const HERO_SLIDES = [
-  {
-    badge: 'NEW ARRIVALS • LIVE WAREHOUSE STOCK',
-    title: 'ESP32, STM32 & Embedded Controllers',
-    subtitle: 'Genuine Espressif, Microchip & STMicroelectronics modules ready for same-day dispatch with compliant GST billing.',
-    cta: 'Shop Microcontrollers',
-    category: 'Microcontrollers',
-    gradient: 'from-slate-950 via-[#0a2a4a] to-[#064e3b]'
-  },
-  {
-    badge: 'SMD REELS & POWER ICS',
-    title: 'Precision 0603 Passives & Buck Regulators',
-    subtitle: 'Yageo, Samsung & TI components organized in anti-static racks for rapid prototyping and production.',
-    cta: 'Browse Components',
-    category: 'Resistors',
-    gradient: 'from-[#0f172a] via-[#1e293b] to-[#7c2d12]'
-  },
-  {
-    badge: 'B2B & ENGINEERING BOM',
-    title: 'Bulk Component Orders & Custom Kit Quotes',
-    subtitle: 'Real-time inventory synced directly with TechArtMedia CircuitDesk. Order online or request custom BOM pricing.',
-    cta: 'Explore All Parts',
-    category: 'ALL',
-    gradient: 'from-[#022c22] via-[#0f172a] to-[#0c4a6e]'
-  }
-];
+import ComponentImage from './components/ComponentImage';
 
 const FEATURED_CATEGORIES = [
   { name: 'Microcontrollers', icon: Cpu },
@@ -45,11 +23,6 @@ const FEATURED_CATEGORIES = [
   { name: 'Diodes & Transistors', icon: Wrench }
 ];
 
-const BRAND_PILLS = [
-  'Espressif', 'Microchip', 'STMicroelectronics', 'Texas Instruments',
-  'Bosch', 'Yageo', 'Samsung', 'Diodes Inc', 'Waveshare', 'Nextion', 'DFRobot', 'Adafruit'
-];
-
 export default function App() {
   const [components, setComponents] = useState([]);
   const [settings, setSettings] = useState({});
@@ -57,13 +30,22 @@ export default function App() {
 
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
-  const [slideIdx, setSlideIdx] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const [cart, setCart] = useState([]);
+  const [cart, setCart] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('techartmedia_cart') || '[]');
+    } catch {
+      return [];
+    }
+  });
   const [wishlist, setWishlist] = useState([]);
   const [cartOpen, setCartOpen] = useState(false);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
   const [activeProduct, setActiveProduct] = useState(null);
+  const [user, setUser] = useState(null);
 
   const cur = settings.currency_symbol || '₹';
 
@@ -80,14 +62,18 @@ export default function App() {
 
   useEffect(() => {
     load();
+    supabase.auth.getUser().then(({ data }) => setUser(data?.user || null));
+    const { data: sub } = supabase.auth.onAuthStateChange((_ev, session) => {
+      setUser(session?.user || null);
+    });
+    return () => sub?.subscription?.unsubscribe();
   }, []);
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      setSlideIdx((s) => (s + 1) % HERO_SLIDES.length);
-    }, 5000);
-    return () => clearInterval(timer);
-  }, []);
+    try {
+      localStorage.setItem('techartmedia_cart', JSON.stringify(cart));
+    } catch {}
+  }, [cart]);
 
   const categories = useMemo(() => {
     const counts = new Map();
@@ -139,8 +125,6 @@ export default function App() {
     return { count, total };
   }, [cart]);
 
-  const slide = HERO_SLIDES[slideIdx];
-
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       {/* Top Utility Bar */}
@@ -149,22 +133,31 @@ export default function App() {
           <div className="flex items-center gap-2">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
             <span>
-              GST Invoice with every order · Pan-India Dispatch · Synced with{' '}
-              <span className="font-semibold text-white">TechArtMedia CircuitDesk</span>
+              GST Invoice with every order · Pan-India Dispatch
             </span>
           </div>
-          <div className="flex items-center gap-4">
-            <a
-              href="https://techartmedia-circuitdesk.vercel.app"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 font-medium text-sky-400 hover:text-sky-300"
+          <div className="flex items-center gap-3 sm:gap-4">
+            <button
+              onClick={() => setAccountOpen(true)}
+              className="inline-flex items-center gap-1.5 text-slate-200 hover:text-sky-300 cursor-pointer"
             >
-              CircuitDesk ERP <ExternalLink className="w-3 h-3" />
-            </a>
+              <User className="w-3.5 h-3.5 text-sky-400" />
+              <span>{user ? (user.user_metadata?.full_name || 'My Orders') : 'Login / Orders'}</span>
+            </button>
             <span className="text-slate-700">|</span>
-            <span>Wishlist ({wishlist.length})</span>
-            <button onClick={() => setCartOpen(true)} className="font-medium text-amber-400 hover:text-amber-300 cursor-pointer">
+            <button
+              onClick={() => setAdminOpen(true)}
+              className="inline-flex items-center gap-1 text-slate-300 hover:text-amber-300 cursor-pointer"
+            >
+              <Shield className="w-3.5 h-3.5 text-amber-400" />
+              <span>Admin</span>
+            </button>
+            <span className="text-slate-700 hidden sm:inline">|</span>
+            <span className="hidden sm:inline">Wishlist ({wishlist.length})</span>
+            <button
+              onClick={() => (cart.length > 0 ? setCheckoutOpen(true) : setCartOpen(true))}
+              className="font-medium text-amber-400 hover:text-amber-300 cursor-pointer"
+            >
               Checkout
             </button>
           </div>
@@ -256,22 +249,8 @@ export default function App() {
             >
               All Categories <ChevronDown className="w-4 h-4" />
             </button>
-            <button
-              onClick={() => setSelectedCategory('ALL')}
-              className="py-2.5 hover:text-sky-300 whitespace-nowrap font-medium cursor-pointer"
-            >
-              New Arrivals
-            </button>
             <a href="#categories-grid" className="py-2.5 hover:text-sky-300 whitespace-nowrap font-medium">
               Shop by Category
-            </a>
-            <a
-              href="https://techartmedia-circuitdesk.vercel.app"
-              target="_blank"
-              rel="noreferrer"
-              className="py-2.5 hover:text-amber-300 whitespace-nowrap font-medium"
-            >
-              Bulk / BOM Estimator
             </a>
             <a href="#footer-contact" className="py-2.5 hover:text-sky-300 whitespace-nowrap font-medium">
               Contact Us
@@ -324,36 +303,6 @@ export default function App() {
 
         {/* Right Main Column */}
         <main className="md:col-span-9 space-y-6">
-          {/* Hero Carousel */}
-          <div className={`rounded-2xl bg-gradient-to-r ${slide.gradient} text-white p-6 sm:p-10 relative overflow-hidden shadow-md`}>
-            <div className="max-w-xl space-y-3 relative z-10">
-              <span className="inline-block px-3 py-1 text-[11px] font-bold tracking-wider uppercase bg-amber-500 text-slate-950 rounded-full">
-                {slide.badge}
-              </span>
-              <h1 className="text-2xl sm:text-3xl font-bold leading-tight">{slide.title}</h1>
-              <p className="text-sm text-slate-200">{slide.subtitle}</p>
-              <div className="pt-2">
-                <button
-                  onClick={() => setSelectedCategory(slide.category)}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-sky-500 hover:bg-sky-400 text-slate-950 text-sm font-bold rounded-xl cursor-pointer transition"
-                >
-                  {slide.cta} <ArrowRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-            <div className="flex gap-2 mt-6">
-              {HERO_SLIDES.map((_, i) => (
-                <button
-                  key={i}
-                  onClick={() => setSlideIdx(i)}
-                  className={`h-2 rounded-full transition-all cursor-pointer ${
-                    slideIdx === i ? 'w-8 bg-amber-400' : 'w-2 bg-white/30'
-                  }`}
-                />
-              ))}
-            </div>
-          </div>
-
           {/* 4-Tile Trust Strip */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {[
@@ -408,7 +357,7 @@ export default function App() {
           <section className="space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-900">
-                {selectedCategory === 'ALL' ? 'Featured & New Components' : selectedCategory}
+                {selectedCategory === 'ALL' ? 'All Components' : selectedCategory}
                 <span className="text-sm font-normal text-slate-500 ml-2">({filteredProducts.length})</span>
               </h2>
               {selectedCategory !== 'ALL' && (
@@ -423,7 +372,7 @@ export default function App() {
 
             {loading ? (
               <div className="bg-white p-10 rounded-xl border border-slate-200 text-center text-sm text-slate-500">
-                Loading live inventory from TechArtMedia CircuitDesk...
+                Loading live inventory...
               </div>
             ) : filteredProducts.length === 0 ? (
               <div className="bg-white p-10 rounded-xl border border-slate-200 text-center text-sm text-slate-500">
@@ -445,10 +394,10 @@ export default function App() {
                       <div>
                         <div
                           onClick={() => setActiveProduct(p)}
-                          className="aspect-square rounded-lg bg-gradient-to-br from-slate-50 to-slate-100 border border-slate-100 flex flex-col items-center justify-center p-3 mb-3 cursor-pointer hover:from-sky-50/50 hover:to-emerald-50/50 transition"
+                          className="aspect-square rounded-lg bg-gradient-to-br from-slate-50 to-slate-100 border border-slate-100 relative flex items-center justify-center p-3 mb-3 cursor-pointer hover:from-sky-50/50 hover:to-emerald-50/50 transition overflow-hidden"
                         >
-                          <Cpu className="w-11 h-11 text-slate-500" />
-                          <span className="mt-2 px-2 py-0.5 text-[10px] font-mono bg-white border border-slate-200 rounded-md text-slate-600">
+                          <ComponentImage src={p.image_url} alt={p.name} className="w-full h-full object-contain" iconClassName="w-11 h-11 text-slate-400" />
+                          <span className="absolute bottom-2 right-2 px-2 py-0.5 text-[10px] font-mono bg-white/90 border border-slate-200 rounded-md text-slate-600">
                             {p.package_type || p.category}
                           </span>
                         </div>
@@ -527,7 +476,7 @@ export default function App() {
             </h3>
             <p>
               Built for makers, embedded engineers, and OEM manufacturers across India. Every component in this catalog is
-              synced in real time with our warehouse inventory in TechArtMedia CircuitDesk and ships with a compliant GST tax invoice.
+              available from our warehouse inventory and ships with a compliant GST tax invoice.
             </p>
           </section>
         </main>
@@ -549,19 +498,8 @@ export default function App() {
             <div className="space-y-2">
               <h4 className="text-sm font-bold text-white uppercase tracking-wider mb-3">Explore & Support</h4>
               <ul className="space-y-1.5">
-                <li>New Arrivals</li>
                 <li>Electronic Components & ICs</li>
                 <li>Bulk BOM Enquiries</li>
-                <li>
-                  <a
-                    href="https://techartmedia-circuitdesk.vercel.app"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-sky-400 hover:underline"
-                  >
-                    Open TechArtMedia CircuitDesk ERP ↗
-                  </a>
-                </li>
               </ul>
             </div>
             <div className="space-y-2">
@@ -571,17 +509,6 @@ export default function App() {
               <p>Phone: {settings.company_phone || '+91 98765 43210'}</p>
               {settings.company_gstin && <p>GSTIN: {settings.company_gstin}</p>}
               <p className="text-slate-400 pt-1">Payments: UPI, Cards, Net Banking, NEFT/RTGS/IMPS</p>
-            </div>
-          </div>
-
-          <div className="border-t border-slate-800 pt-6">
-            <div className="text-xs font-bold text-white uppercase tracking-wider mb-3">Manufacturers & Brands</div>
-            <div className="flex flex-wrap gap-2">
-              {BRAND_PILLS.map((b) => (
-                <span key={b} className="px-2.5 py-1 text-[11px] bg-slate-900 border border-slate-800 rounded-md text-slate-300">
-                  {b}
-                </span>
-              ))}
             </div>
           </div>
         </div>
@@ -608,7 +535,35 @@ export default function App() {
         }}
         onRemove={(id) => setCart((prev) => prev.filter((i) => i.id !== id))}
         onClear={() => setCart([])}
+        onProceedCheckout={() => setCheckoutOpen(true)}
+      />
+
+      <CheckoutModal
+        open={checkoutOpen}
+        onClose={() => setCheckoutOpen(false)}
+        cart={cart}
+        currency={cur}
+        settings={settings}
+        user={user}
+        onClear={() => setCart([])}
         onOrderSuccess={load}
+      />
+
+      <AccountModal
+        open={accountOpen}
+        onClose={() => setAccountOpen(false)}
+        user={user}
+        onAuthChange={setUser}
+        currency={cur}
+      />
+
+      <AdminPanel
+        open={adminOpen}
+        onClose={() => setAdminOpen(false)}
+        components={components}
+        onRefreshStore={load}
+        currency={cur}
+        settings={settings}
       />
 
       <ProductModal
