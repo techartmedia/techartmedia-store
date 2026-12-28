@@ -7,6 +7,7 @@ import {
   adjustComponentStock, advanceOrderStatus, deleteComponent, fetchOrders, fetchPayments, formatRs,
   recordOrderPayment, updateOrder, uploadComponentImage, upsertComponent
 } from '../storeApi';
+import { supabase } from '../supabase';
 import ComponentImage from './ComponentImage';
 
 const ORDER_STATUSES = ['PLACED', 'CONFIRMED', 'PACKED', 'SHIPPED', 'DELIVERED', 'CANCELLED'];
@@ -80,7 +81,17 @@ export default function AdminPanel({ open, standalone = false, onClose, componen
   };
 
   useEffect(() => {
-    if (open && unlocked) loadOrders();
+    if (!open || !unlocked) return;
+    loadOrders();
+    const channel = supabase
+      .channel('admin-live-sync')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'invoices' }, () => loadOrders())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'payments' }, () => loadOrders())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'components' }, () => onRefreshStore?.(true))
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, [open, unlocked]);
 
   const financials = useMemo(() => {
@@ -323,6 +334,9 @@ export default function AdminPanel({ open, standalone = false, onClose, componen
             </div>
           </div>
           <div className="flex items-center gap-3">
+            <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 px-2.5 py-1 rounded-full">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> Live Sync
+            </span>
             {adminMsg && (
               <span className="text-xs font-semibold bg-emerald-500/20 text-emerald-300 px-3 py-1 rounded-full">
                 {adminMsg}

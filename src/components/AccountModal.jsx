@@ -29,13 +29,23 @@ export default function AccountModal({ open, onClose, user, onAuthChange, curren
   const [ordersLoading, setOrdersLoading] = useState(false);
 
   useEffect(() => {
-    if (open && user) {
-      setOrdersLoading(true);
+    if (!open || !user) return;
+    const refreshOrders = () =>
       fetchUserOrders(user.id, user.email)
         .then(setOrders)
-        .catch(() => setOrders([]))
-        .finally(() => setOrdersLoading(false));
-    }
+        .catch(() => setOrders([]));
+
+    setOrdersLoading(true);
+    refreshOrders().finally(() => setOrdersLoading(false));
+
+    const channel = supabase
+      .channel(`user-orders-${user.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'invoices' }, refreshOrders)
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, [open, user]);
 
   if (!open) return null;

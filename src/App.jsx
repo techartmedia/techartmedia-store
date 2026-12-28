@@ -63,16 +63,16 @@ export default function App() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const load = async () => {
-    setLoading(true);
+  const load = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const data = await fetchStoreData();
       setComponents(data.components);
       setSettings(data.settings);
     } catch (err) {
-      notify({ type: 'error', title: 'Store Load Error', message: err.message });
+      if (!silent) notify({ type: 'error', title: 'Store Load Error', message: err.message });
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -82,7 +82,17 @@ export default function App() {
     const { data: sub } = supabase.auth.onAuthStateChange((_ev, session) => {
       setUser(session?.user || null);
     });
-    return () => sub?.subscription?.unsubscribe();
+
+    const channel = supabase
+      .channel('storefront-live-sync')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'components' }, () => load(true))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, () => load(true))
+      .subscribe();
+
+    return () => {
+      sub?.subscription?.unsubscribe();
+      supabase.removeChannel(channel);
+    };
   }, []);
 
   useEffect(() => {
