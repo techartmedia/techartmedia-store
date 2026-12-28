@@ -4,8 +4,8 @@ import {
   Upload, TrendingUp, AlertTriangle, CheckCircle2, Truck, RefreshCw, Printer, ArrowRight, LayoutDashboard
 } from 'lucide-react';
 import {
-  adjustComponentStock, advanceOrderStatus, deleteComponent, fetchOrders, formatRs,
-  updateOrder, uploadComponentImage, upsertComponent
+  adjustComponentStock, advanceOrderStatus, deleteComponent, fetchOrders, fetchPayments, formatRs,
+  recordOrderPayment, updateOrder, uploadComponentImage, upsertComponent
 } from '../storeApi';
 import ComponentImage from './ComponentImage';
 
@@ -44,6 +44,7 @@ export default function AdminPanel({ open, standalone = false, onClose, componen
 
   const [tab, setTab] = useState('overview');
   const [orders, setOrders] = useState([]);
+  const [payments, setPayments] = useState([]);
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [orderSearch, setOrderSearch] = useState('');
   const [orderFilter, setOrderFilter] = useState('ALL');
@@ -66,8 +67,9 @@ export default function AdminPanel({ open, standalone = false, onClose, componen
   const loadOrders = async () => {
     setLoadingOrders(true);
     try {
-      const data = await fetchOrders();
+      const [data, payData] = await Promise.all([fetchOrders(), fetchPayments()]);
       setOrders(data);
+      setPayments(payData);
       if (selectedOrder) {
         const fresh = data.find((d) => d.id === selectedOrder.id);
         if (fresh) setSelectedOrder(fresh);
@@ -204,6 +206,18 @@ export default function AdminPanel({ open, standalone = false, onClose, componen
       ];
     }
     const updated = await updateOrder(order.id, patch);
+    if (newStatus === 'PAID' && order.status !== 'PAID') {
+      const delta = Math.max(0, Number(order.total_amount) - (Number(order.paid_amount) || 0));
+      if (delta > 0) {
+        await recordOrderPayment(order, {
+          amount: delta,
+          method: order.payment_method || 'UPI',
+          reference: order.payment_reference || 'ADMIN-VERIFIED',
+          notes: `Payment settled & tracked (${order.invoice_no})`
+        });
+        fetchPayments().then(setPayments).catch(() => {});
+      }
+    }
     setOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)));
     setSelectedOrder(updated);
     flashMsg(newStatus === 'PAID' && patch.order_status === 'CONFIRMED'
@@ -350,6 +364,7 @@ export default function AdminPanel({ open, standalone = false, onClose, componen
                 {[
                   { id: 'overview', label: 'Overview & Financials', icon: LayoutDashboard },
                   { id: 'orders', label: `Orders (${orders.length})`, icon: ShoppingBag },
+                  { id: 'payments', label: `Payments (${payments.length})`, icon: TrendingUp },
                   { id: 'inventory', label: `Inventory (${components.length})`, icon: Package }
                 ].map((nav) => {
                   const Icon = nav.icon;
@@ -383,6 +398,7 @@ export default function AdminPanel({ open, standalone = false, onClose, componen
                 {[
                   { id: 'overview', label: 'Overview' },
                   { id: 'orders', label: `Orders (${orders.length})` },
+                  { id: 'payments', label: `Payments (${payments.length})` },
                   { id: 'inventory', label: `Inventory (${components.length})` }
                 ].map((t) => (
                   <button
@@ -689,6 +705,52 @@ export default function AdminPanel({ open, standalone = false, onClose, componen
                         </div>
                       )}
                     </div>
+                  </div>
+                </div>
+              )}
+
+              {/* PAYMENTS LEDGER TAB */}
+              {tab === 'payments' && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900">Automated Payments Ledger</h3>
+                      <p className="text-xs text-slate-500">Every verified online payment & settled COD transaction</p>
+                    </div>
+                    <button onClick={loadOrders} className="px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
+                      <RefreshCw className={`w-3.5 h-3.5 ${loadingOrders ? 'animate-spin' : ''}`} /> Refresh
+                    </button>
+                  </div>
+
+                  <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-100 text-slate-600 uppercase text-[11px]">
+                        <tr>
+                          <th className="px-3.5 py-2.5">Date</th>
+                          <th className="px-3.5 py-2.5">Invoice</th>
+                          <th className="px-3.5 py-2.5">Customer</th>
+                          <th className="px-3.5 py-2.5">Method</th>
+                          <th className="px-3.5 py-2.5">UTR / Reference</th>
+                          <th className="px-3.5 py-2.5 text-right">Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {payments.length === 0 ? (
+                          <tr><td colSpan={6} className="px-4 py-10 text-center text-slate-400">No payments recorded yet.</td></tr>
+                        ) : (
+                          payments.map((p) => (
+                            <tr key={p.id} className="hover:bg-slate-50">
+                              <td className="px-3.5 py-2.5 text-slate-500">{new Date(p.created_at).toLocaleString('en-IN')}</td>
+                              <td className="px-3.5 py-2.5 font-mono font-bold text-slate-900">{p.invoices?.invoice_no || '—'}</td>
+                              <td className="px-3.5 py-2.5 text-slate-800">{p.invoices?.customer_name || 'Customer'}</td>
+                              <td className="px-3.5 py-2.5 font-medium text-slate-700">{p.method}</td>
+                              <td className="px-3.5 py-2.5 font-mono text-emerald-700">{p.reference || '—'}</td>
+                              <td className="px-3.5 py-2.5 text-right font-bold text-emerald-700">{formatRs(p.amount, currency)}</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
                   </div>
                 </div>
               )}

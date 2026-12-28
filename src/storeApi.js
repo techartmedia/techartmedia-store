@@ -138,6 +138,28 @@ export async function fetchOrders() {
   return data || [];
 }
 
+export async function fetchPayments() {
+  const { data, error } = await supabase
+    .from('payments')
+    .select('*, invoices(invoice_no, customer_name, customer_phone, status, order_status)')
+    .order('created_at', { ascending: false });
+
+  if (error) throw new Error(error.message);
+  return data || [];
+}
+
+export async function recordOrderPayment(order, { amount, method, reference, notes }) {
+  const { error } = await supabase.from('payments').insert({
+    invoice_id: order.id,
+    customer_id: order.customer_id || null,
+    amount: Number(amount) || 0,
+    method: method || order.payment_method || 'UPI',
+    reference: reference || order.payment_reference || 'ADMIN-VERIFIED',
+    notes: notes || `Payment verified for ${order.invoice_no}`
+  });
+  if (error) throw new Error(error.message);
+}
+
 export async function updateOrder(id, updates) {
   const { data, error } = await supabase
     .from('invoices')
