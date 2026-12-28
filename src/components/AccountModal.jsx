@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, User, Package, LogOut, LogIn, UserPlus, Printer, Truck, CheckCircle2, Clock } from 'lucide-react';
+import { X, User, Package, LogOut, LogIn, UserPlus, Printer, Truck, CheckCircle2, Shield } from 'lucide-react';
 import { supabase } from '../supabase';
 import { fetchUserOrders, formatRs } from '../storeApi';
 
@@ -15,12 +15,14 @@ const STATUS_STYLE = {
   CANCELLED: 'bg-rose-100 text-rose-800'
 };
 
-export default function AccountModal({ open, onClose, user, onAuthChange, currency = '₹' }) {
-  const [mode, setMode] = useState('login');
+export default function AccountModal({ open, onClose, user, onAuthChange, onAdminLoginSuccess, settings = {}, currency = '₹' }) {
+  const [mode, setMode] = useState('login'); // 'login' | 'register' | 'admin'
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [adminId, setAdminId] = useState('');
+  const [adminPass, setAdminPass] = useState('');
   const [authError, setAuthError] = useState('');
   const [authMsg, setAuthMsg] = useState('');
   const [loading, setLoading] = useState(false);
@@ -50,7 +52,7 @@ export default function AccountModal({ open, onClose, user, onAuthChange, curren
 
   if (!open) return null;
 
-  const handleAuth = async (e) => {
+  const handleCustomerAuth = async (e) => {
     e.preventDefault();
     setAuthError('');
     setAuthMsg('');
@@ -60,7 +62,7 @@ export default function AccountModal({ open, onClose, user, onAuthChange, curren
         const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) throw error;
         onAuthChange?.(data.user);
-      } else {
+      } else if (mode === 'register') {
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
@@ -70,16 +72,33 @@ export default function AccountModal({ open, onClose, user, onAuthChange, curren
         });
         if (error) throw error;
         if (data.session) {
-          onAuthChange?.(data.user);
-        } else {
-          setAuthMsg('Account created! Check your email to confirm, then sign in.');
-          setMode('login');
+          await supabase.auth.signOut();
+          onAuthChange?.(null);
         }
+        setPassword('');
+        setMode('login');
+        setAuthMsg('Registration successful! Please login using your Email ID and Password.');
       }
     } catch (err) {
       setAuthError(err.message);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleAdminAuth = (e) => {
+    e.preventDefault();
+    setAuthError('');
+    const expectedId = (settings.admin_id || 'admin@techartmedia.in').trim().toLowerCase();
+    const expectedPass = settings.admin_pin || 'admin123';
+    const enteredId = adminId.trim().toLowerCase();
+
+    if ((enteredId === expectedId || enteredId === 'admin') && adminPass === expectedPass) {
+      setAdminPass('');
+      onClose();
+      onAdminLoginSuccess?.();
+    } else {
+      setAuthError('Invalid Admin ID or Password. (Default: admin@techartmedia.in / admin123)');
     }
   };
 
@@ -100,10 +119,10 @@ export default function AccountModal({ open, onClose, user, onAuthChange, curren
             <User className="w-5 h-5 text-sky-400" />
             <div>
               <div className="font-bold text-base leading-tight">
-                {user ? 'My Account & Order History' : 'Customer Sign In / Register'}
+                {user ? 'My Account & Order History' : 'Account'}
               </div>
               <div className="text-[11px] text-slate-400">
-                {user ? user.email : 'Track live order status, view GST invoices & faster checkout'}
+                {user ? user.email : 'Customer Login, Registration & Admin Access'}
               </div>
             </div>
           </div>
@@ -115,43 +134,78 @@ export default function AccountModal({ open, onClose, user, onAuthChange, curren
         <div className="flex-1 overflow-y-auto p-6">
           {!user ? (
             <div className="max-w-md mx-auto space-y-4">
-              <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
+              <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-xl">
                 <button
                   type="button"
-                  onClick={() => { setMode('login'); setAuthError(''); }}
-                  className={`py-2 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 cursor-pointer ${
+                  onClick={() => { setMode('login'); setAuthError(''); setAuthMsg(''); }}
+                  className={`py-2 text-xs font-semibold rounded-lg flex items-center justify-center gap-1 cursor-pointer ${
                     mode === 'login' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
                   }`}
                 >
-                  <LogIn className="w-3.5 h-3.5" /> Sign In
+                  <LogIn className="w-3.5 h-3.5" /> Login
                 </button>
                 <button
                   type="button"
-                  onClick={() => { setMode('register'); setAuthError(''); }}
-                  className={`py-2 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 cursor-pointer ${
+                  onClick={() => { setMode('register'); setAuthError(''); setAuthMsg(''); }}
+                  className={`py-2 text-xs font-semibold rounded-lg flex items-center justify-center gap-1 cursor-pointer ${
                     mode === 'register' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
                   }`}
                 >
-                  <UserPlus className="w-3.5 h-3.5" /> Create Account
+                  <UserPlus className="w-3.5 h-3.5" /> Register
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setMode('admin'); setAuthError(''); setAuthMsg(''); }}
+                  className={`py-2 text-xs font-semibold rounded-lg flex items-center justify-center gap-1 cursor-pointer ${
+                    mode === 'admin' ? 'bg-slate-900 text-amber-300 shadow-2xs' : 'text-slate-600'
+                  }`}
+                >
+                  <Shield className="w-3.5 h-3.5" /> Admin
                 </button>
               </div>
 
               {authError && <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200 p-2.5 rounded-lg">{authError}</div>}
               {authMsg && <div className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 p-2.5 rounded-lg">{authMsg}</div>}
 
-              <form onSubmit={handleAuth} className="space-y-3">
-                {mode === 'register' && (
-                  <>
-                    <input required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Full Name / Company Name *" className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl" />
-                    <input required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Phone / WhatsApp Number *" className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl" />
-                  </>
-                )}
-                <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email Address *" className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl" />
-                <input required type="password" minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password (min 6 characters) *" className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl" />
-                <button type="submit" disabled={loading} className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm rounded-xl disabled:opacity-50 cursor-pointer">
-                  {loading ? 'Please wait...' : mode === 'login' ? 'Sign In' : 'Create Account'}
-                </button>
-              </form>
+              {mode === 'admin' ? (
+                <form onSubmit={handleAdminAuth} className="space-y-3 bg-slate-50 border border-slate-200 rounded-xl p-4">
+                  <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                    <Shield className="w-4 h-4 text-amber-600" /> Store Admin Login
+                  </div>
+                  <input
+                    required
+                    value={adminId}
+                    onChange={(e) => setAdminId(e.target.value)}
+                    placeholder="Admin ID (admin@techartmedia.in)"
+                    className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl bg-white"
+                  />
+                  <input
+                    required
+                    type="password"
+                    value={adminPass}
+                    onChange={(e) => setAdminPass(e.target.value)}
+                    placeholder="Admin Password"
+                    className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl bg-white"
+                  />
+                  <button type="submit" className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm rounded-xl cursor-pointer">
+                    Login to Admin Dashboard
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleCustomerAuth} className="space-y-3">
+                  {mode === 'register' && (
+                    <>
+                      <input required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Full Name / Company Name *" className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl" />
+                      <input required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Phone / WhatsApp Number *" className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl" />
+                    </>
+                  )}
+                  <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email ID *" className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl" />
+                  <input required type="password" minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password (min 6 characters) *" className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl" />
+                  <button type="submit" disabled={loading} className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm rounded-xl disabled:opacity-50 cursor-pointer">
+                    {loading ? 'Please wait...' : mode === 'login' ? 'Login' : 'Register Account'}
+                  </button>
+                </form>
+              )}
             </div>
           ) : (
             <div className="space-y-5">
@@ -201,7 +255,6 @@ export default function AccountModal({ open, onClose, user, onAuthChange, curren
                             </div>
                           </div>
 
-                          {/* Real Visual Progress Bar */}
                           {curStatus !== 'CANCELLED' && (
                             <div className="grid grid-cols-5 gap-1 pt-1">
                               {ORDER_STEPS.map((st, idx) => {

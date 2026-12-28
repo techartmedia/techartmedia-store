@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   X, Shield, Package, ShoppingBag, Plus, Edit3, Trash2, Search,
-  Upload, TrendingUp, AlertTriangle, CheckCircle2, Truck, RefreshCw, Printer, ArrowRight, LayoutDashboard
+  Upload, TrendingUp, AlertTriangle, CheckCircle2, Truck, RefreshCw, Printer, ArrowRight,
+  LayoutDashboard, Users, Settings as SettingsIcon, Download
 } from 'lucide-react';
 import {
   adjustComponentStock, advanceOrderStatus, deleteComponent, fetchOrders, fetchPayments, formatRs,
@@ -38,8 +39,9 @@ const EMPTY_COMP = {
   tax_rate: 18, stock_qty: 0, min_stock: 5, image_url: '', notes: ''
 };
 
-export default function AdminPanel({ open, standalone = false, onClose, components, onRefreshStore, onNotify, currency = '₹', settings = {} }) {
-  const [unlocked, setUnlocked] = useState(false);
+export default function AdminPanel({ open, standalone = false, initialUnlocked = false, onClose, components, onRefreshStore, onNotify, currency = '₹', settings = {} }) {
+  const [unlocked, setUnlocked] = useState(initialUnlocked);
+  const [adminIdInput, setAdminIdInput] = useState('');
   const [pin, setPin] = useState('');
   const [pinErr, setPinErr] = useState('');
 
@@ -62,8 +64,22 @@ export default function AdminPanel({ open, standalone = false, onClose, componen
   const [savingComp, setSavingComp] = useState(false);
   const [confirmDeleteComp, setConfirmDeleteComp] = useState(null);
   const [adminMsg, setAdminMsg] = useState('');
+  const [storeCfg, setStoreCfg] = useState({
+    company_name: settings.company_name || 'TechArtMedia Electronics',
+    company_phone: settings.company_phone || '+91 80870 84597',
+    company_address: settings.company_address || 'Shop 14, Tech Hub Market, Station Road',
+    company_gstin: settings.company_gstin || '',
+    admin_id: settings.admin_id || 'admin@techartmedia.in',
+    admin_pin: settings.admin_pin || 'admin123'
+  });
+  const [savingCfg, setSavingCfg] = useState(false);
 
+  const expectedId = (settings.admin_id || 'admin@techartmedia.in').trim().toLowerCase();
   const expectedPin = settings.admin_pin || 'admin123';
+
+  useEffect(() => {
+    if (initialUnlocked) setUnlocked(true);
+  }, [initialUnlocked]);
 
   const loadOrders = async () => {
     setLoadingOrders(true);
@@ -155,6 +171,28 @@ export default function AdminPanel({ open, standalone = false, onClose, componen
     });
   }, [components, invSearch, invStockFilter]);
 
+  const customerList = useMemo(() => {
+    const map = new Map();
+    for (const o of orders) {
+      const key = (o.customer_phone || o.customer_email || o.customer_name || 'walkin').toLowerCase();
+      const prev = map.get(key) || {
+        name: o.customer_name || 'Customer',
+        phone: o.customer_phone || '',
+        email: o.customer_email || '',
+        gstin: o.customer_gstin || '',
+        ordersCount: 0,
+        totalSpend: 0,
+        lastOrder: o.created_at
+      };
+      prev.ordersCount += 1;
+      if (o.order_status !== 'CANCELLED') prev.totalSpend += Number(o.total_amount) || 0;
+      if (new Date(o.created_at) > new Date(prev.lastOrder)) prev.lastOrder = o.created_at;
+      if (!prev.gstin && o.customer_gstin) prev.gstin = o.customer_gstin;
+      map.set(key, prev);
+    }
+    return Array.from(map.values()).sort((a, b) => b.totalSpend - a.totalSpend);
+  }, [orders]);
+
   if (!open) return null;
 
   const flashMsg = (msg, type = 'success') => {
@@ -165,11 +203,45 @@ export default function AdminPanel({ open, standalone = false, onClose, componen
 
   const handleUnlock = (e) => {
     e.preventDefault();
-    if (pin === expectedPin) {
+    const enteredId = adminIdInput.trim().toLowerCase();
+    if ((!enteredId || enteredId === expectedId || enteredId === 'admin') && pin === expectedPin) {
       setUnlocked(true);
       setPinErr('');
     } else {
-      setPinErr('Incorrect Admin PIN. (Default: admin123)');
+      setPinErr('Invalid Admin ID or Password. (Default: admin@techartmedia.in / admin123)');
+    }
+  };
+
+  const exportCsv = (rows, filename) => {
+    if (!rows.length) return flashMsg('No rows to export', 'warning');
+    const headers = Object.keys(rows[0]);
+    const csv = [
+      headers.join(','),
+      ...rows.map((r) => headers.map((h) => `"${String(r[h] ?? '').replace(/"/g, '""')}"`).join(','))
+    ].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+    flashMsg(`Exported ${filename}`);
+  };
+
+  const handleSaveSettings = async (e) => {
+    e.preventDefault();
+    setSavingCfg(true);
+    try {
+      const entries = Object.entries(storeCfg).map(([key, value]) => ({ key, value: String(value ?? '') }));
+      const { error } = await supabase.from('settings').upsert(entries, { onConflict: 'key' });
+      if (error) throw error;
+      await onRefreshStore?.(true);
+      flashMsg('Store settings saved!');
+    } catch (err) {
+      flashMsg(err.message, 'error');
+    } finally {
+      setSavingCfg(false);
     }
   };
 
@@ -353,16 +425,22 @@ export default function AdminPanel({ open, standalone = false, onClose, componen
             <form onSubmit={handleUnlock} className="bg-white border border-slate-200 rounded-2xl p-6 w-full max-w-sm space-y-4 shadow-sm">
               <div className="text-center space-y-1">
                 <Shield className="w-10 h-10 text-slate-800 mx-auto" />
-                <h2 className="text-lg font-bold text-slate-900">Admin Console Sign In</h2>
-                <p className="text-xs text-slate-500">Enter Admin PIN to access orders & inventory</p>
+                <h2 className="text-lg font-bold text-slate-900">Admin Console Login</h2>
+                <p className="text-xs text-slate-500">Enter Admin ID & Password to manage store</p>
               </div>
               {pinErr && <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200 p-2 rounded-lg">{pinErr}</div>}
               <input
-                type="password"
                 autoFocus
+                value={adminIdInput}
+                onChange={(e) => setAdminIdInput(e.target.value)}
+                placeholder="Admin ID (admin@techartmedia.in)"
+                className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl"
+              />
+              <input
+                type="password"
                 value={pin}
                 onChange={(e) => setPin(e.target.value)}
-                placeholder="Enter PIN (default: admin123)"
+                placeholder="Password (default: admin123)"
                 className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl"
               />
               <button type="submit" className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm rounded-xl cursor-pointer">
@@ -379,7 +457,9 @@ export default function AdminPanel({ open, standalone = false, onClose, componen
                   { id: 'overview', label: 'Overview & Financials', icon: LayoutDashboard },
                   { id: 'orders', label: `Orders (${orders.length})`, icon: ShoppingBag },
                   { id: 'payments', label: `Payments (${payments.length})`, icon: TrendingUp },
-                  { id: 'inventory', label: `Inventory (${components.length})`, icon: Package }
+                  { id: 'inventory', label: `Inventory (${components.length})`, icon: Package },
+                  { id: 'customers', label: `Customers (${customerList.length})`, icon: Users },
+                  { id: 'settings', label: 'Store Settings', icon: SettingsIcon }
                 ].map((nav) => {
                   const Icon = nav.icon;
                   const active = tab === nav.id;
@@ -413,7 +493,9 @@ export default function AdminPanel({ open, standalone = false, onClose, componen
                   { id: 'overview', label: 'Overview' },
                   { id: 'orders', label: `Orders (${orders.length})` },
                   { id: 'payments', label: `Payments (${payments.length})` },
-                  { id: 'inventory', label: `Inventory (${components.length})` }
+                  { id: 'inventory', label: `Inventory (${components.length})` },
+                  { id: 'customers', label: `Customers (${customerList.length})` },
+                  { id: 'settings', label: 'Settings' }
                 ].map((t) => (
                   <button
                     key={t.id}
@@ -765,6 +847,107 @@ export default function AdminPanel({ open, standalone = false, onClose, componen
                         )}
                       </tbody>
                     </table>
+                  </div>
+                </div>
+              )}
+
+              {/* CUSTOMERS TAB */}
+              {tab === 'customers' && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900">Customer Directory ({customerList.length})</h3>
+                      <p className="text-xs text-slate-500">Order volume, GSTIN & lifetime spend per customer</p>
+                    </div>
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-100 text-slate-600 uppercase text-[11px]">
+                        <tr>
+                          <th className="px-3.5 py-2.5">Customer</th>
+                          <th className="px-3.5 py-2.5">Phone / Email</th>
+                          <th className="px-3.5 py-2.5">GSTIN</th>
+                          <th className="px-3.5 py-2.5 text-center">Orders</th>
+                          <th className="px-3.5 py-2.5 text-right">Total Spend</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {customerList.map((c, idx) => (
+                          <tr key={idx} className="hover:bg-slate-50">
+                            <td className="px-3.5 py-2.5 font-semibold text-slate-900">{c.name}</td>
+                            <td className="px-3.5 py-2.5 text-slate-600">{c.phone} {c.email ? `• ${c.email}` : ''}</td>
+                            <td className="px-3.5 py-2.5 font-mono text-slate-600">{c.gstin || '—'}</td>
+                            <td className="px-3.5 py-2.5 text-center font-bold">{c.ordersCount}</td>
+                            <td className="px-3.5 py-2.5 text-right font-bold text-emerald-700">{formatRs(c.totalSpend, currency)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* SETTINGS & EXPORTS TAB */}
+              {tab === 'settings' && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                  <form onSubmit={handleSaveSettings} className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5 space-y-3 text-xs">
+                    <div className="text-sm font-bold text-slate-900">Store & Admin Credentials</div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div><label className="block font-semibold text-slate-700 mb-1">Company Name</label><input value={storeCfg.company_name} onChange={(e) => setStoreCfg((s) => ({ ...s, company_name: e.target.value }))} className="w-full px-3 py-2 border border-slate-300 rounded-lg" /></div>
+                      <div><label className="block font-semibold text-slate-700 mb-1">Support Phone</label><input value={storeCfg.company_phone} onChange={(e) => setStoreCfg((s) => ({ ...s, company_phone: e.target.value }))} className="w-full px-3 py-2 border border-slate-300 rounded-lg" /></div>
+                      <div><label className="block font-semibold text-slate-700 mb-1">Seller GSTIN</label><input value={storeCfg.company_gstin} onChange={(e) => setStoreCfg((s) => ({ ...s, company_gstin: e.target.value }))} className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono" /></div>
+                      <div><label className="block font-semibold text-slate-700 mb-1">Address</label><input value={storeCfg.company_address} onChange={(e) => setStoreCfg((s) => ({ ...s, company_address: e.target.value }))} className="w-full px-3 py-2 border border-slate-300 rounded-lg" /></div>
+                      <div><label className="block font-semibold text-slate-700 mb-1">Admin Login ID</label><input value={storeCfg.admin_id} onChange={(e) => setStoreCfg((s) => ({ ...s, admin_id: e.target.value }))} className="w-full px-3 py-2 border border-slate-300 rounded-lg" /></div>
+                      <div><label className="block font-semibold text-slate-700 mb-1">Admin Password</label><input type="password" value={storeCfg.admin_pin} onChange={(e) => setStoreCfg((s) => ({ ...s, admin_pin: e.target.value }))} className="w-full px-3 py-2 border border-slate-300 rounded-lg" /></div>
+                    </div>
+                    <button type="submit" disabled={savingCfg} className="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl cursor-pointer">
+                      {savingCfg ? 'Saving...' : 'Save Settings'}
+                    </button>
+                  </form>
+
+                  <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-3 text-xs">
+                    <div className="text-sm font-bold text-slate-900">Business Reports (CSV Export)</div>
+                    <p className="text-slate-500">Download full order, payment, and inventory data for accounting & GST filing.</p>
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => exportCsv(orders.map((o) => ({
+                          invoice_no: o.invoice_no,
+                          date: o.created_at,
+                          customer: o.customer_name,
+                          phone: o.customer_phone,
+                          gstin: o.customer_gstin,
+                          order_status: o.order_status,
+                          payment_status: o.status,
+                          payment_method: o.payment_method,
+                          payment_ref: o.payment_reference,
+                          subtotal: o.subtotal,
+                          tax: o.tax_amount,
+                          shipping: o.shipping_charge,
+                          total: o.total_amount
+                        })), 'techartmedia-orders.csv')}
+                        className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl inline-flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <Download className="w-4 h-4" /> Export Orders CSV
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => exportCsv(components.map((c) => ({
+                          sku: c.sku,
+                          mpn: c.mpn,
+                          name: c.name,
+                          category: c.category,
+                          cost_price: c.cost_price,
+                          sell_price: c.sell_price,
+                          tax_rate: c.tax_rate,
+                          stock_qty: c.stock_qty,
+                          bin_location: c.bin_location
+                        })), 'techartmedia-inventory.csv')}
+                        className="w-full py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl inline-flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <Download className="w-4 h-4" /> Export Inventory CSV
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}

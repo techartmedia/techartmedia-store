@@ -41,6 +41,7 @@ export default function App() {
   const [cartOpen, setCartOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
   const [activeInfoPage, setActiveInfoPage] = useState(null);
   const [isAdminRoute, setIsAdminRoute] = useState(() =>
     typeof window !== 'undefined' && (window.location.pathname.startsWith('/admin') || window.location.hash === '#admin')
@@ -229,10 +230,10 @@ export default function App() {
           <div className="flex items-center gap-3 sm:gap-4">
             <button
               onClick={() => setAccountOpen(true)}
-              className="inline-flex items-center gap-1.5 text-slate-200 hover:text-sky-300 cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-slate-200 hover:text-sky-300 cursor-pointer font-medium"
             >
               <User className="w-3.5 h-3.5 text-sky-400" />
-              <span>{user ? (user.user_metadata?.full_name || 'My Orders') : 'Login / Orders'}</span>
+              <span>{user ? (user.user_metadata?.full_name || 'Account') : 'Account'}</span>
             </button>
             <span className="text-slate-700 hidden sm:inline">|</span>
             <span className="hidden sm:inline">Wish List ({wishlist.length})</span>
@@ -410,6 +411,13 @@ export default function App() {
             <a href="#footer-contact" className="py-2.5 hover:text-sky-300 whitespace-nowrap font-medium">
               Contact Us
             </a>
+            <button
+              type="button"
+              onClick={() => setAccountOpen(true)}
+              className="py-2.5 hover:text-sky-300 whitespace-nowrap font-medium cursor-pointer ml-auto"
+            >
+              Account
+            </button>
           </div>
         </div>
       </header>
@@ -837,7 +845,20 @@ export default function App() {
         onClose={() => setAccountOpen(false)}
         user={user}
         onAuthChange={setUser}
+        onAdminLoginSuccess={() => setAdminOpen(true)}
+        settings={settings}
         currency={cur}
+      />
+
+      <AdminPanel
+        open={adminOpen}
+        initialUnlocked={true}
+        onClose={() => setAdminOpen(false)}
+        components={components}
+        onRefreshStore={load}
+        onNotify={notify}
+        currency={cur}
+        settings={settings}
       />
 
       <ProductModal
