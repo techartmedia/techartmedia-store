@@ -168,6 +168,10 @@ export default function AdminPanel({ open, standalone = false, onClose, componen
   };
 
   const handleAdvanceStatus = async (order, nextStatus) => {
+    if (['CONFIRMED', 'PACKED', 'SHIPPED', 'DISPATCHED', 'DELIVERED'].includes(nextStatus) && order.status !== 'PAID') {
+      flashMsg('Payment not received yet. Mark payment as PAID before confirming or dispatching this order.', 'warning');
+      return;
+    }
     try {
       const updated = await advanceOrderStatus(order, nextStatus, {
         note: statusNoteDraft.trim(),
@@ -186,13 +190,25 @@ export default function AdminPanel({ open, standalone = false, onClose, componen
 
   const handlePaymentUpdate = async (order, newStatus) => {
     const newPaid = newStatus === 'PAID' ? order.total_amount : newStatus === 'UNPAID' ? 0 : order.paid_amount;
-    const updated = await updateOrder(order.id, {
+    const patch = {
       status: newStatus,
       paid_amount: newPaid
-    });
+    };
+    const curOrderStatus = order.order_status || 'PLACED';
+    if (newStatus === 'PAID' && (curOrderStatus === 'PLACED' || curOrderStatus === 'PENDING')) {
+      const existingEvents = Array.isArray(order.order_events) ? order.order_events : [];
+      patch.order_status = 'CONFIRMED';
+      patch.order_events = [
+        ...existingEvents,
+        { status: 'CONFIRMED', note: 'Payment received & verified — Order Confirmed', timestamp: new Date().toISOString() }
+      ];
+    }
+    const updated = await updateOrder(order.id, patch);
     setOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)));
     setSelectedOrder(updated);
-    flashMsg(`${order.invoice_no} payment: ${newStatus}`);
+    flashMsg(newStatus === 'PAID' && patch.order_status === 'CONFIRMED'
+      ? `${order.invoice_no} marked PAID & Confirmed!`
+      : `${order.invoice_no} payment: ${newStatus}`);
   };
 
   const handleSaveTracking = async (order) => {

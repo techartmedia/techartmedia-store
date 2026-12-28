@@ -55,8 +55,8 @@ export default function PaymentGatewayModal({
 
     if (method === 'UPI') {
       const cleanUtr = utrRef.trim();
-      if (cleanUtr.length < 6) {
-        return setErr('Please complete the UPI payment to 8087084597@ptsbi and enter your UPI Transaction / UTR Reference ID (min 6 characters).');
+      if (!/^[A-Za-z0-9]{8,24}$/.test(cleanUtr) || /^0+$/.test(cleanUtr)) {
+        return setErr('Please complete the UPI payment to 8087084597@ptsbi and enter a valid 12-digit UPI UTR / Reference ID.');
       }
       setProcessing(true);
       setTimeout(() => {
