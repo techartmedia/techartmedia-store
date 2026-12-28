@@ -241,6 +241,7 @@ export async function upsertComponent(payload, id = null) {
     tax_rate: Number(payload.tax_rate) ?? 18,
     stock_qty: Math.max(0, parseInt(payload.stock_qty, 10) || 0),
     min_stock: Math.max(0, parseInt(payload.min_stock, 10) || 5),
+    is_active: payload.is_active !== false,
     image_url: (payload.image_url || '').trim(),
     notes: (payload.notes || '').trim(),
     updated_at: new Date().toISOString()
@@ -290,6 +291,18 @@ export async function adjustComponentStock(comp, newQty, note = 'Admin stock adj
       notes: note
     });
   }
+  return data;
+}
+
+export async function toggleComponentVisibility(comp) {
+  const nextActive = comp.is_active === false;
+  const { data, error } = await supabase
+    .from('components')
+    .update({ is_active: nextActive, updated_at: new Date().toISOString() })
+    .eq('id', comp.id)
+    .select()
+    .single();
+  if (error) throw new Error(error.message);
   return data;
 }
 

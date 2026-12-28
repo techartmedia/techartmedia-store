@@ -102,13 +102,18 @@ export default function App() {
     } catch {}
   }, [cart]);
 
+  const visibleComponents = useMemo(
+    () => components.filter((c) => c.is_active !== false),
+    [components]
+  );
+
   const categoryCounts = useMemo(() => {
     const counts = new Map();
-    for (const c of components) {
+    for (const c of visibleComponents) {
       counts.set(c.category, (counts.get(c.category) || 0) + 1);
     }
     return counts;
-  }, [components]);
+  }, [visibleComponents]);
 
   const activeCategoryMeta = useMemo(
     () => ALL_CATEGORIES.find((cat) => cat.name === selectedCategory) || null,
@@ -119,7 +124,7 @@ export default function App() {
     const q = search.trim().toLowerCase();
     const tileMatch = FEATURED_TILES.find((t) => t.name === selectedCategory)?.match;
 
-    const list = components.filter((c) => {
+    const list = visibleComponents.filter((c) => {
       if (inStockOnly && Number(c.stock_qty) <= 0) return false;
       if (selectedCategory !== 'ALL') {
         if (tileMatch) {
@@ -151,7 +156,7 @@ export default function App() {
     else if (sortBy === 'price-desc') sorted.sort((a, b) => Number(b.sell_price) - Number(a.sell_price));
     else if (sortBy === 'stock') sorted.sort((a, b) => Number(b.stock_qty) - Number(a.stock_qty));
     return sorted;
-  }, [components, search, selectedCategory, selectedSub, sortBy, inStockOnly]);
+  }, [visibleComponents, search, selectedCategory, selectedSub, sortBy, inStockOnly]);
 
   const addToCart = (comp, qty = 1) => {
     if (comp.stock_qty <= 0) {
@@ -428,7 +433,7 @@ export default function App() {
         <aside className={`${mobileMenuOpen ? 'block' : 'hidden'} md:block md:col-span-3 bg-white rounded-xl border border-slate-200 overflow-hidden shadow-2xs`}>
           <div className="px-4 py-3 bg-slate-900 text-white font-semibold text-sm flex items-center justify-between">
             <span>Product Categories</span>
-            <span className="text-[11px] text-slate-400">{components.length} SKUs</span>
+            <span className="text-[11px] text-slate-400">{visibleComponents.length} SKUs</span>
           </div>
           <ul className="divide-y divide-slate-100 text-xs">
             <li>
@@ -443,7 +448,7 @@ export default function App() {
                 }`}
               >
                 <span>All Components</span>
-                <span className="text-slate-400">{components.length}</span>
+                <span className="text-slate-400">{visibleComponents.length}</span>
               </button>
             </li>
             {ALL_CATEGORIES.map((cat) => {
@@ -863,7 +868,7 @@ export default function App() {
 
       <ProductModal
         product={activeProduct}
-        related={activeProduct ? components.filter((c) => c.id !== activeProduct.id && c.category === activeProduct.category) : []}
+        related={activeProduct ? visibleComponents.filter((c) => c.id !== activeProduct.id && c.category === activeProduct.category) : []}
         onSelectProduct={(p) => setActiveProduct(p)}
         wished={activeProduct ? wishlist.includes(activeProduct.id) : false}
         onToggleWishlist={(id) => {

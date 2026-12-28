@@ -2,11 +2,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   X, Shield, Package, ShoppingBag, Plus, Edit3, Trash2, Search,
   Upload, TrendingUp, AlertTriangle, CheckCircle2, Truck, RefreshCw, Printer, ArrowRight,
-  LayoutDashboard, Users, Settings as SettingsIcon, Download
+  LayoutDashboard, Users, Settings as SettingsIcon, Download, Eye, EyeOff
 } from 'lucide-react';
 import {
   adjustComponentStock, advanceOrderStatus, deleteComponent, fetchOrders, fetchPayments, formatRs,
-  recordOrderPayment, updateOrder, uploadComponentImage, upsertComponent
+  recordOrderPayment, toggleComponentVisibility, updateOrder, uploadComponentImage, upsertComponent
 } from '../storeApi';
 import { supabase } from '../supabase';
 import ComponentImage from './ComponentImage';
@@ -36,7 +36,7 @@ const CATEGORIES = [
 const EMPTY_COMP = {
   name: '', sku: '', mpn: '', category: 'Microcontrollers', manufacturer: '',
   package_type: '', bin_location: '', unit: 'pcs', cost_price: '', sell_price: '',
-  tax_rate: 18, stock_qty: 0, min_stock: 5, image_url: '', notes: ''
+  tax_rate: 18, stock_qty: 0, min_stock: 5, is_active: true, image_url: '', notes: ''
 };
 
 export default function AdminPanel({ open, standalone = false, initialUnlocked = false, onClose, components, onRefreshStore, onNotify, currency = '₹', settings = {} }) {
@@ -334,7 +334,7 @@ export default function AdminPanel({ open, standalone = false, initialUnlocked =
         package_type: comp.package_type || '', bin_location: comp.bin_location || '',
         unit: comp.unit || 'pcs', cost_price: comp.cost_price ?? '', sell_price: comp.sell_price ?? '',
         tax_rate: comp.tax_rate ?? 18, stock_qty: comp.stock_qty ?? 0, min_stock: comp.min_stock ?? 5,
-        image_url: comp.image_url || '', notes: comp.notes || ''
+        is_active: comp.is_active !== false, image_url: comp.image_url || '', notes: comp.notes || ''
       });
     } else {
       setEditingComp({ isNew: true });
@@ -375,7 +375,18 @@ export default function AdminPanel({ open, standalone = false, initialUnlocked =
   const handleQuickStock = async (comp, delta) => {
     try {
       await adjustComponentStock(comp, Math.max(0, Number(comp.stock_qty) + delta));
-      await onRefreshStore();
+      await onRefreshStore?.(true);
+      flashMsg(`${comp.sku} stock → ${Math.max(0, Number(comp.stock_qty) + delta)}`);
+    } catch (err) {
+      flashMsg(err.message, 'error');
+    }
+  };
+
+  const handleToggleVisibility = async (comp) => {
+    try {
+      const updated = await toggleComponentVisibility(comp);
+      await onRefreshStore?.(true);
+      flashMsg(`${comp.sku} is now ${updated.is_active ? 'Visible on Storefront' : 'Hidden from Storefront'}`);
     } catch (err) {
       flashMsg(err.message, 'error');
     }
@@ -962,6 +973,25 @@ export default function AdminPanel({ open, standalone = false, initialUnlocked =
               {/* INVENTORY TAB */}
               {tab === 'inventory' && (
                 <div className="space-y-3">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                    <div className="bg-white border border-slate-200 rounded-xl p-3">
+                      <div className="text-slate-500">Total SKUs</div>
+                      <div className="text-base font-bold text-slate-900">{components.length}</div>
+                    </div>
+                    <div className="bg-white border border-slate-200 rounded-xl p-3">
+                      <div className="text-slate-500">Visible on Store</div>
+                      <div className="text-base font-bold text-emerald-700">{components.filter((c) => c.is_active !== false).length}</div>
+                    </div>
+                    <div className="bg-white border border-slate-200 rounded-xl p-3">
+                      <div className="text-slate-500">Total Units in Stock</div>
+                      <div className="text-base font-bold text-sky-700">{components.reduce((s, c) => s + (Number(c.stock_qty) || 0), 0)}</div>
+                    </div>
+                    <div className="bg-white border border-slate-200 rounded-xl p-3">
+                      <div className="text-slate-500">Low / Out of Stock</div>
+                      <div className="text-base font-bold text-rose-600">{components.filter((c) => Number(c.stock_qty) <= Number(c.min_stock)).length}</div>
+                    </div>
+                  </div>
+
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <div className="relative">
@@ -1001,6 +1031,7 @@ export default function AdminPanel({ open, standalone = false, initialUnlocked =
                           <th className="px-3 py-2.5">Sell Price</th>
                           <th className="px-3 py-2.5">Margin</th>
                           <th className="px-3 py-2.5">Stock</th>
+                          <th className="px-3 py-2.5">Storefront</th>
                           <th className="px-3 py-2.5 text-right">Actions</th>
                         </tr>
                       </thead>
@@ -1031,11 +1062,26 @@ export default function AdminPanel({ open, standalone = false, initialUnlocked =
                               <td className="px-3 py-2.5 font-semibold text-slate-900">{formatRs(sell, currency)}</td>
                               <td className="px-3 py-2.5 text-slate-600">{margin !== null ? `${margin}%` : '—'}</td>
                               <td className="px-3 py-2.5">
-                                <div className="flex items-center gap-1.5">
+                                <div className="flex items-center gap-1">
                                   <button onClick={() => handleQuickStock(c, -1)} className="w-6 h-6 rounded bg-slate-100 hover:bg-slate-200 font-bold cursor-pointer">-</button>
                                   <span className={`font-bold px-1.5 ${isLow ? 'text-rose-600' : 'text-emerald-700'}`}>{c.stock_qty}</span>
                                   <button onClick={() => handleQuickStock(c, 1)} className="w-6 h-6 rounded bg-slate-100 hover:bg-slate-200 font-bold cursor-pointer">+</button>
+                                  <button onClick={() => handleQuickStock(c, 10)} className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold cursor-pointer">+10</button>
                                 </div>
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleVisibility(c)}
+                                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                                    c.is_active !== false
+                                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                      : 'bg-slate-100 text-slate-500 border border-slate-200'
+                                  }`}
+                                >
+                                  {c.is_active !== false ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                                  {c.is_active !== false ? 'Visible' : 'Hidden'}
+                                </button>
                               </td>
                               <td className="px-3 py-2.5 text-right space-x-1">
                                 <button onClick={() => openCompForm(c)} className="p-1.5 text-sky-700 hover:bg-sky-50 rounded-lg cursor-pointer" title="Edit">
@@ -1104,6 +1150,14 @@ export default function AdminPanel({ open, standalone = false, initialUnlocked =
                 <div><label className="block font-semibold text-slate-700 mb-1">Warehouse Bin</label><input value={compForm.bin_location} onChange={(e) => setCompForm((f) => ({ ...f, bin_location: e.target.value }))} className="w-full px-3 py-2 border border-slate-300 rounded-lg" /></div>
               </div>
               <div><label className="block font-semibold text-slate-700 mb-1">Notes / Specs</label><textarea rows={2} value={compForm.notes} onChange={(e) => setCompForm((f) => ({ ...f, notes: e.target.value }))} className="w-full px-3 py-2 border border-slate-300 rounded-lg" /></div>
+              <label className="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer pt-1">
+                <input
+                  type="checkbox"
+                  checked={compForm.is_active !== false}
+                  onChange={(e) => setCompForm((f) => ({ ...f, is_active: e.target.checked }))}
+                />
+                <span>Visible to customers on storefront</span>
+              </label>
             </div>
             <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
               <button type="button" onClick={() => setEditingComp(null)} className="px-4 py-2 border border-slate-300 rounded-xl text-xs font-semibold text-slate-700 cursor-pointer">Cancel</button>
