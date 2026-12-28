@@ -545,6 +545,7 @@ export default function App() {
         currency={cur}
         settings={settings}
         user={user}
+        onEditCart={() => setCartOpen(true)}
         onClear={() => setCart([])}
         onOrderSuccess={load}
       />

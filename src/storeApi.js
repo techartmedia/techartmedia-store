@@ -150,6 +150,60 @@ export async function updateOrder(id, updates) {
   return data;
 }
 
+export async function advanceOrderStatus(order, nextStatus, { note = '', courierName, trackingNumber } = {}) {
+  const existingEvents = Array.isArray(order.order_events) ? order.order_events : [];
+  const defaultNotes = {
+    PLACED: 'Order placed',
+    CONFIRMED: 'Order verified & confirmed',
+    PACKED: 'Components packed & ESD-sealed',
+    SHIPPED: trackingNumber ? `Dispatched (${trackingNumber})` : 'Dispatched via courier',
+    DELIVERED: 'Delivered to customer',
+    CANCELLED: 'Order cancelled & stock restored'
+  };
+  const newEvent = {
+    status: nextStatus,
+    note: note || defaultNotes[nextStatus] || `Status updated to ${nextStatus}`,
+    timestamp: new Date().toISOString()
+  };
+
+  const patch = {
+    order_status: nextStatus,
+    order_events: [...existingEvents, newEvent]
+  };
+  if (courierName !== undefined) patch.courier_name = courierName;
+  if (trackingNumber !== undefined) patch.tracking_number = trackingNumber;
+
+  const updated = await updateOrder(order.id, patch);
+
+  if (nextStatus === 'CANCELLED' && order.order_status !== 'CANCELLED') {
+    for (const item of order.invoice_items || []) {
+      const { data: comp } = await supabase
+        .from('components')
+        .select('id, stock_qty, cost_price')
+        .eq('id', item.component_id)
+        .single();
+      if (comp) {
+        const restored = Number(comp.stock_qty) + Number(item.qty);
+        await supabase
+          .from('components')
+          .update({ stock_qty: restored, updated_at: new Date().toISOString() })
+          .eq('id', comp.id);
+        await supabase.from('stock_movements').insert({
+          component_id: comp.id,
+          type: 'IN',
+          qty_change: Number(item.qty),
+          balance_after: restored,
+          unit_cost: comp.cost_price || 0,
+          reference: order.invoice_no,
+          notes: `Restored on cancellation of ${order.invoice_no}`
+        });
+      }
+    }
+  }
+
+  return updated;
+}
+
 export async function upsertComponent(payload, id = null) {
   const row = {
     name: payload.name.trim(),

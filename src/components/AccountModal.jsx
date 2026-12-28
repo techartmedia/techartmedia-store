@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { X, User, Package, LogOut, LogIn, UserPlus, Printer, Truck } from 'lucide-react';
+import { X, User, Package, LogOut, LogIn, UserPlus, Printer, Truck, CheckCircle2, Clock } from 'lucide-react';
 import { supabase } from '../supabase';
 import { fetchUserOrders, formatRs } from '../storeApi';
 
+const ORDER_STEPS = ['PLACED', 'CONFIRMED', 'PACKED', 'SHIPPED', 'DELIVERED'];
+
 const STATUS_STYLE = {
+  PLACED: 'bg-slate-100 text-slate-800',
   PENDING: 'bg-amber-100 text-amber-800',
   CONFIRMED: 'bg-sky-100 text-sky-800',
   PACKED: 'bg-indigo-100 text-indigo-800',
@@ -59,7 +62,7 @@ export default function AccountModal({ open, onClose, user, onAuthChange, curren
         if (data.session) {
           onAuthChange?.(data.user);
         } else {
-          setAuthMsg('Account created! Please check your email to confirm, then sign in.');
+          setAuthMsg('Account created! Check your email to confirm, then sign in.');
           setMode('login');
         }
       }
@@ -79,7 +82,7 @@ export default function AccountModal({ open, onClose, user, onAuthChange, curren
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4" onClick={onClose}>
       <div
-        className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[88vh]"
+        className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
@@ -90,7 +93,7 @@ export default function AccountModal({ open, onClose, user, onAuthChange, curren
                 {user ? 'My Account & Order History' : 'Customer Sign In / Register'}
               </div>
               <div className="text-[11px] text-slate-400">
-                {user ? user.email : 'Track orders, view GST invoices & faster checkout'}
+                {user ? user.email : 'Track live order status, view GST invoices & faster checkout'}
               </div>
             </div>
           </div>
@@ -129,44 +132,13 @@ export default function AccountModal({ open, onClose, user, onAuthChange, curren
               <form onSubmit={handleAuth} className="space-y-3">
                 {mode === 'register' && (
                   <>
-                    <input
-                      required
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="Full Name / Company Name *"
-                      className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl"
-                    />
-                    <input
-                      required
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="Phone / WhatsApp Number *"
-                      className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl"
-                    />
+                    <input required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Full Name / Company Name *" className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl" />
+                    <input required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Phone / WhatsApp Number *" className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl" />
                   </>
                 )}
-                <input
-                  required
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Email Address *"
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl"
-                />
-                <input
-                  required
-                  type="password"
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Password (min 6 characters) *"
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl"
-                />
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm rounded-xl disabled:opacity-50 cursor-pointer"
-                >
+                <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email Address *" className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl" />
+                <input required type="password" minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password (min 6 characters) *" className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl" />
+                <button type="submit" disabled={loading} className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm rounded-xl disabled:opacity-50 cursor-pointer">
                   {loading ? 'Please wait...' : mode === 'login' ? 'Sign In' : 'Create Account'}
                 </button>
               </form>
@@ -175,17 +147,10 @@ export default function AccountModal({ open, onClose, user, onAuthChange, curren
             <div className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-xl p-4">
                 <div>
-                  <div className="font-bold text-slate-900 text-sm">
-                    {user.user_metadata?.full_name || user.email}
-                  </div>
-                  <div className="text-xs text-slate-500">
-                    {user.email} {user.user_metadata?.phone ? `• ${user.user_metadata.phone}` : ''}
-                  </div>
+                  <div className="font-bold text-slate-900 text-sm">{user.user_metadata?.full_name || user.email}</div>
+                  <div className="text-xs text-slate-500">{user.email} {user.user_metadata?.phone ? `• ${user.user_metadata.phone}` : ''}</div>
                 </div>
-                <button
-                  onClick={handleLogout}
-                  className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 hover:bg-white inline-flex items-center gap-1.5 cursor-pointer"
-                >
+                <button onClick={handleLogout} className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 hover:bg-white inline-flex items-center gap-1.5 cursor-pointer">
                   <LogOut className="w-3.5 h-3.5" /> Sign Out
                 </button>
               </div>
@@ -203,58 +168,94 @@ export default function AccountModal({ open, onClose, user, onAuthChange, curren
                     No orders found for {user.email}.
                   </div>
                 ) : (
-                  <div className="space-y-3">
-                    {orders.map((ord) => (
-                      <div key={ord.id} className="border border-slate-200 rounded-xl p-4 space-y-2.5 text-xs">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div>
-                            <span className="font-mono font-bold text-slate-900 text-sm">{ord.invoice_no}</span>
-                            <span className="text-slate-400 ml-2">
-                              {new Date(ord.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${STATUS_STYLE[ord.order_status || 'PENDING'] || 'bg-slate-100 text-slate-700'}`}>
-                              {ord.order_status || 'PENDING'}
-                            </span>
-                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${ord.status === 'PAID' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
-                              {ord.status}
-                            </span>
-                          </div>
-                        </div>
-
-                        {ord.tracking_number && (
-                          <div className="flex items-center gap-1.5 text-indigo-700 font-medium bg-indigo-50 px-2.5 py-1 rounded-lg">
-                            <Truck className="w-3.5 h-3.5" /> Tracking: <span className="font-mono font-bold">{ord.tracking_number}</span>
-                          </div>
-                        )}
-
-                        <div className="divide-y divide-slate-100 border-t border-slate-100 pt-2">
-                          {(ord.invoice_items || []).map((it) => (
-                            <div key={it.id} className="py-1 flex justify-between text-slate-700">
-                              <span>{it.name} × {it.qty}</span>
-                              <span className="font-medium">{formatRs(it.line_total, currency)}</span>
+                  <div className="space-y-4">
+                    {orders.map((ord) => {
+                      const curStatus = ord.order_status || 'PLACED';
+                      const stepIdx = ORDER_STEPS.indexOf(curStatus === 'PENDING' ? 'PLACED' : curStatus);
+                      return (
+                        <div key={ord.id} className="border border-slate-200 rounded-xl p-4 space-y-3 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <span className="font-mono font-bold text-slate-900 text-sm">{ord.invoice_no}</span>
+                              <span className="text-slate-400 ml-2">
+                                {new Date(ord.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                              </span>
                             </div>
-                          ))}
-                        </div>
+                            <div className="flex items-center gap-2">
+                              <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${STATUS_STYLE[curStatus] || 'bg-slate-100 text-slate-700'}`}>
+                                {curStatus}
+                              </span>
+                              <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${ord.status === 'PAID' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                                {ord.status}
+                              </span>
+                            </div>
+                          </div>
 
-                        <div className="flex items-center justify-between pt-2 border-t border-slate-200">
-                          <div className="text-slate-500">
-                            {ord.shipping_method || 'Standard Courier'} • {ord.payment_method || 'UPI'}
+                          {/* Real Visual Progress Bar */}
+                          {curStatus !== 'CANCELLED' && (
+                            <div className="grid grid-cols-5 gap-1 pt-1">
+                              {ORDER_STEPS.map((st, idx) => {
+                                const done = stepIdx >= idx;
+                                return (
+                                  <div key={st} className="space-y-1">
+                                    <div className={`h-1.5 rounded-full ${done ? 'bg-emerald-500' : 'bg-slate-200'}`} />
+                                    <div className={`text-[10px] font-semibold text-center ${done ? 'text-emerald-700' : 'text-slate-400'}`}>
+                                      {st}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {ord.tracking_number && (
+                            <div className="flex items-center gap-1.5 text-indigo-700 font-medium bg-indigo-50 px-3 py-1.5 rounded-lg">
+                              <Truck className="w-3.5 h-3.5" />
+                              <span>{ord.courier_name ? `${ord.courier_name}: ` : 'Tracking: '}</span>
+                              <span className="font-mono font-bold">{ord.tracking_number}</span>
+                            </div>
+                          )}
+
+                          {Array.isArray(ord.order_events) && ord.order_events.length > 0 && (
+                            <div className="bg-slate-50 rounded-lg p-2.5 space-y-1">
+                              {ord.order_events.map((ev, i) => (
+                                <div key={i} className="flex items-center justify-between text-[11px] text-slate-600">
+                                  <span className="flex items-center gap-1.5">
+                                    <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+                                    <b>{ev.status}</b> — {ev.note}
+                                  </span>
+                                  <span className="text-slate-400 shrink-0">
+                                    {new Date(ev.timestamp).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          <div className="divide-y divide-slate-100 border-t border-slate-100 pt-2">
+                            {(ord.invoice_items || []).map((it) => (
+                              <div key={it.id} className="py-1 flex justify-between text-slate-700">
+                                <span>{it.name} × {it.qty}</span>
+                                <span className="font-medium">{formatRs(it.line_total, currency)}</span>
+                              </div>
+                            ))}
                           </div>
-                          <div className="flex items-center gap-3">
-                            <span className="font-bold text-sm text-slate-900">{formatRs(ord.total_amount, currency)}</span>
-                            <button
-                              type="button"
-                              onClick={() => window.print()}
-                              className="text-sky-700 hover:underline inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <Printer className="w-3.5 h-3.5" /> Print
-                            </button>
+
+                          <div className="flex items-center justify-between pt-2 border-t border-slate-200">
+                            <div className="text-slate-500">
+                              {ord.shipping_method || 'Standard Courier'} • {ord.payment_method || 'UPI'}
+                              {ord.payment_reference ? ` (${ord.payment_reference})` : ''}
+                            </div>
+                            <div className="flex items-center gap-3">
+                              <span className="font-bold text-sm text-slate-900">{formatRs(ord.total_amount, currency)}</span>
+                              <button type="button" onClick={() => window.print()} className="text-sky-700 hover:underline inline-flex items-center gap-1 cursor-pointer">
+                                <Printer className="w-3.5 h-3.5" /> Invoice
+                              </button>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
