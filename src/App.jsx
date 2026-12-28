@@ -1,27 +1,19 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Search, ShoppingCart, Phone, Heart, ChevronDown, Menu, X, Cpu, Zap, ShieldCheck,
-  Truck, FileText, Building2, Layers, Radio, Monitor, Cable, Gauge, Wrench, User
+  Search, ShoppingCart, Phone, Heart, ChevronDown, Menu, X, ShieldCheck,
+  Truck, FileText, Building2, User, LayoutGrid, List, SlidersHorizontal, BookOpen
 } from 'lucide-react';
 import { supabase } from './supabase';
 import { fetchStoreData, formatRs } from './storeApi';
+import { ALL_CATEGORIES, FEATURED_TILES, INFO_PAGES, RESOURCE_PAGES } from './data/catalogMeta';
 import CartDrawer from './components/CartDrawer';
 import CheckoutModal from './components/CheckoutModal';
 import AccountModal from './components/AccountModal';
 import AdminPanel from './components/AdminPanel';
 import ProductModal from './components/ProductModal';
 import ComponentImage from './components/ComponentImage';
-
-const FEATURED_CATEGORIES = [
-  { name: 'Microcontrollers', icon: Cpu },
-  { name: 'Resistors', icon: Layers },
-  { name: 'Capacitors', icon: Zap },
-  { name: 'Power & Regulators', icon: Gauge },
-  { name: 'Sensors', icon: Radio },
-  { name: 'Displays', icon: Monitor },
-  { name: 'Connectors', icon: Cable },
-  { name: 'Diodes & Transistors', icon: Wrench }
-];
+import InfoModal from './components/InfoModal';
+import ToastContainer from './components/ToastContainer';
 
 export default function App() {
   const [components, setComponents] = useState([]);
@@ -30,7 +22,13 @@ export default function App() {
 
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
+  const [selectedSub, setSelectedSub] = useState('ALL');
+  const [sortBy, setSortBy] = useState('default');
+  const [inStockOnly, setInStockOnly] = useState(false);
+  const [viewMode, setViewMode] = useState('grid');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [resourcesOpen, setResourcesOpen] = useState(false);
+  const [infoMenuOpen, setInfoMenuOpen] = useState(false);
 
   const [cart, setCart] = useState(() => {
     try {
@@ -43,13 +41,27 @@ export default function App() {
   const [cartOpen, setCartOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [activeInfoPage, setActiveInfoPage] = useState(null);
   const [isAdminRoute, setIsAdminRoute] = useState(() =>
     typeof window !== 'undefined' && (window.location.pathname.startsWith('/admin') || window.location.hash === '#admin')
   );
   const [activeProduct, setActiveProduct] = useState(null);
   const [user, setUser] = useState(null);
+  const [toasts, setToasts] = useState([]);
 
   const cur = settings.currency_symbol || '₹';
+
+  const notify = useCallback((toast) => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev.slice(-3), { id, ...toast }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3500);
+  }, []);
+
+  const dismissToast = useCallback((id) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
 
   const load = async () => {
     setLoading(true);
@@ -57,6 +69,8 @@ export default function App() {
       const data = await fetchStoreData();
       setComponents(data.components);
       setSettings(data.settings);
+    } catch (err) {
+      notify({ type: 'error', title: 'Store Load Error', message: err.message });
     } finally {
       setLoading(false);
     }
@@ -77,18 +91,38 @@ export default function App() {
     } catch {}
   }, [cart]);
 
-  const categories = useMemo(() => {
+  const categoryCounts = useMemo(() => {
     const counts = new Map();
     for (const c of components) {
       counts.set(c.category, (counts.get(c.category) || 0) + 1);
     }
-    return Array.from(counts.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+    return counts;
   }, [components]);
+
+  const activeCategoryMeta = useMemo(
+    () => ALL_CATEGORIES.find((cat) => cat.name === selectedCategory) || null,
+    [selectedCategory]
+  );
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return components.filter((c) => {
-      if (selectedCategory !== 'ALL' && c.category !== selectedCategory) return false;
+    const tileMatch = FEATURED_TILES.find((t) => t.name === selectedCategory)?.match;
+
+    const list = components.filter((c) => {
+      if (inStockOnly && Number(c.stock_qty) <= 0) return false;
+      if (selectedCategory !== 'ALL') {
+        if (tileMatch) {
+          if (!tileMatch.includes(c.category)) return false;
+        } else if (c.category !== selectedCategory) {
+          return false;
+        }
+      }
+      if (selectedSub !== 'ALL') {
+        const pkg = (c.package_type || '').toLowerCase();
+        const nm = (c.name || '').toLowerCase();
+        const subLower = selectedSub.toLowerCase();
+        if (!pkg.includes(subLower) && !nm.includes(subLower.split(' ')[0])) return false;
+      }
       if (!q) return true;
       return (
         c.name.toLowerCase().includes(q) ||
@@ -98,10 +132,20 @@ export default function App() {
         c.category.toLowerCase().includes(q)
       );
     });
-  }, [components, search, selectedCategory]);
+
+    const sorted = [...list];
+    if (sortBy === 'name-asc') sorted.sort((a, b) => a.name.localeCompare(b.name));
+    else if (sortBy === 'name-desc') sorted.sort((a, b) => b.name.localeCompare(a.name));
+    else if (sortBy === 'price-asc') sorted.sort((a, b) => Number(a.sell_price) - Number(b.sell_price));
+    else if (sortBy === 'price-desc') sorted.sort((a, b) => Number(b.sell_price) - Number(a.sell_price));
+    else if (sortBy === 'stock') sorted.sort((a, b) => Number(b.stock_qty) - Number(a.stock_qty));
+    return sorted;
+  }, [components, search, selectedCategory, selectedSub, sortBy, inStockOnly]);
 
   const addToCart = (comp, qty = 1) => {
-    if (comp.stock_qty <= 0) return;
+    if (comp.stock_qty <= 0) {
+      return notify({ type: 'warning', title: 'Out of Stock', message: `${comp.name} is currently out of stock.` });
+    }
     setCart((prev) => {
       const existing = prev.find((i) => i.id === comp.id);
       if (existing) {
@@ -111,10 +155,24 @@ export default function App() {
       }
       return [...prev, { ...comp, qty: Math.min(comp.stock_qty, qty) }];
     });
+    notify({
+      type: 'success',
+      title: 'Added to Cart',
+      message: `${comp.name} × ${qty}`,
+      actionLabel: 'View Cart →',
+      onAction: () => setCartOpen(true)
+    });
   };
 
-  const toggleWishlist = (id) => {
-    setWishlist((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const toggleWishlist = (comp) => {
+    const id = comp.id;
+    const exists = wishlist.includes(id);
+    setWishlist((prev) => (exists ? prev.filter((x) => x !== id) : [...prev, id]));
+    notify({
+      type: 'info',
+      title: exists ? 'Removed from Wish List' : 'Saved to Wish List',
+      message: comp.name
+    });
   };
 
   const cartStats = useMemo(() => {
@@ -129,19 +187,23 @@ export default function App() {
 
   if (isAdminRoute) {
     return (
-      <AdminPanel
-        open={true}
-        standalone={true}
-        onClose={() => {
-          window.history.pushState({}, '', '/');
-          setIsAdminRoute(false);
-          load();
-        }}
-        components={components}
-        onRefreshStore={load}
-        currency={cur}
-        settings={settings}
-      />
+      <>
+        <AdminPanel
+          open={true}
+          standalone={true}
+          onClose={() => {
+            window.history.pushState({}, '', '/');
+            setIsAdminRoute(false);
+            load();
+          }}
+          components={components}
+          onRefreshStore={load}
+          onNotify={notify}
+          currency={cur}
+          settings={settings}
+        />
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      </>
     );
   }
 
@@ -152,9 +214,7 @@ export default function App() {
         <div className="max-w-[1280px] mx-auto px-4 py-1.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            <span>
-              GST Invoice with every order · Pan-India Dispatch
-            </span>
+            <span>GST Invoice with every order · Pan-India Dispatch</span>
           </div>
           <div className="flex items-center gap-3 sm:gap-4">
             <button
@@ -165,7 +225,7 @@ export default function App() {
               <span>{user ? (user.user_metadata?.full_name || 'My Orders') : 'Login / Orders'}</span>
             </button>
             <span className="text-slate-700 hidden sm:inline">|</span>
-            <span className="hidden sm:inline">Wishlist ({wishlist.length})</span>
+            <span className="hidden sm:inline">Wish List ({wishlist.length})</span>
             <button
               onClick={() => (cart.length > 0 ? setCheckoutOpen(true) : setCartOpen(true))}
               className="font-medium text-amber-400 hover:text-amber-300 cursor-pointer"
@@ -179,7 +239,6 @@ export default function App() {
       {/* Sticky Main Header */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-2xs">
         <div className="max-w-[1280px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
-          {/* Brand Logo */}
           <div className="flex items-center gap-3">
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -190,6 +249,7 @@ export default function App() {
             <button
               onClick={() => {
                 setSelectedCategory('ALL');
+                setSelectedSub('ALL');
                 setSearch('');
               }}
               className="flex items-center gap-2.5 text-left cursor-pointer"
@@ -228,7 +288,7 @@ export default function App() {
               </div>
               <div>
                 <div className="text-slate-500">Sales & Bulk Support</div>
-                <div className="font-bold text-slate-900">{settings.company_phone || '+91 98765 43210'}</div>
+                <div className="font-bold text-slate-900">{settings.company_phone || '+91 80870 84597'}</div>
               </div>
             </div>
 
@@ -253,10 +313,13 @@ export default function App() {
         </div>
 
         {/* Navigation Bar */}
-        <div className="bg-slate-900 text-white text-sm border-t border-slate-800">
-          <div className="max-w-[1280px] mx-auto px-4 flex items-center gap-6 overflow-x-auto">
+        <div className="bg-slate-900 text-white text-sm border-t border-slate-800 relative">
+          <div className="max-w-[1280px] mx-auto px-4 flex items-center gap-5 overflow-x-auto">
             <button
-              onClick={() => setSelectedCategory('ALL')}
+              onClick={() => {
+                setSelectedCategory('ALL');
+                setSelectedSub('ALL');
+              }}
               className="bg-gradient-to-r from-emerald-600 to-sky-600 hover:from-emerald-500 hover:to-sky-500 px-4 py-2.5 font-semibold flex items-center gap-2 whitespace-nowrap cursor-pointer"
             >
               All Categories <ChevronDown className="w-4 h-4" />
@@ -264,6 +327,76 @@ export default function App() {
             <a href="#categories-grid" className="py-2.5 hover:text-sky-300 whitespace-nowrap font-medium">
               Shop by Category
             </a>
+
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setResourcesOpen((o) => !o);
+                  setInfoMenuOpen(false);
+                }}
+                className="py-2.5 hover:text-sky-300 whitespace-nowrap font-medium inline-flex items-center gap-1 cursor-pointer"
+              >
+                Resources <ChevronDown className="w-3.5 h-3.5" />
+              </button>
+              {resourcesOpen && (
+                <div className="absolute left-0 top-full bg-white text-slate-800 border border-slate-200 rounded-xl shadow-xl py-1.5 w-44 z-40 text-xs">
+                  {[
+                    ['projects', 'Projects'],
+                    ['tutorials', 'Tutorials'],
+                    ['codelibrary', 'Code Library'],
+                    ['blog', 'Engineering Blog']
+                  ].map(([key, label]) => (
+                    <button
+                      key={key}
+                      onClick={() => {
+                        setActiveInfoPage(RESOURCE_PAGES[key]);
+                        setResourcesOpen(false);
+                      }}
+                      className="w-full px-3.5 py-2 text-left hover:bg-slate-50 font-medium cursor-pointer"
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setInfoMenuOpen((o) => !o);
+                  setResourcesOpen(false);
+                }}
+                className="py-2.5 hover:text-sky-300 whitespace-nowrap font-medium inline-flex items-center gap-1 cursor-pointer"
+              >
+                Policies & FAQ <ChevronDown className="w-3.5 h-3.5" />
+              </button>
+              {infoMenuOpen && (
+                <div className="absolute left-0 top-full bg-white text-slate-800 border border-slate-200 rounded-xl shadow-xl py-1.5 w-48 z-40 text-xs">
+                  {[
+                    ['faq', 'FAQ'],
+                    ['about', 'About Us'],
+                    ['shipping', 'Shipping & Return'],
+                    ['payment', 'Payment Information'],
+                    ['privacy', 'Privacy & Terms']
+                  ].map(([key, label]) => (
+                    <button
+                      key={key}
+                      onClick={() => {
+                        setActiveInfoPage(INFO_PAGES[key]);
+                        setInfoMenuOpen(false);
+                      }}
+                      className="w-full px-3.5 py-2 text-left hover:bg-slate-50 font-medium cursor-pointer"
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <a href="#footer-contact" className="py-2.5 hover:text-sky-300 whitespace-nowrap font-medium">
               Contact Us
             </a>
@@ -273,17 +406,18 @@ export default function App() {
 
       {/* Main 2-Column Content */}
       <div className="max-w-[1280px] w-full mx-auto px-4 py-6 flex-1 grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-        {/* Left Category Sidebar */}
+        {/* Left 23-Category Sidebar */}
         <aside className={`${mobileMenuOpen ? 'block' : 'hidden'} md:block md:col-span-3 bg-white rounded-xl border border-slate-200 overflow-hidden shadow-2xs`}>
           <div className="px-4 py-3 bg-slate-900 text-white font-semibold text-sm flex items-center justify-between">
-            <span>Component Categories</span>
+            <span>Product Categories</span>
             <span className="text-[11px] text-slate-400">{components.length} SKUs</span>
           </div>
-          <ul className="divide-y divide-slate-100 text-sm">
+          <ul className="divide-y divide-slate-100 text-xs">
             <li>
               <button
                 onClick={() => {
                   setSelectedCategory('ALL');
+                  setSelectedSub('ALL');
                   setMobileMenuOpen(false);
                 }}
                 className={`w-full px-4 py-2.5 flex items-center justify-between text-left hover:bg-slate-50 cursor-pointer ${
@@ -291,25 +425,45 @@ export default function App() {
                 }`}
               >
                 <span>All Components</span>
-                <span className="text-xs text-slate-400">{components.length}</span>
+                <span className="text-slate-400">{components.length}</span>
               </button>
             </li>
-            {categories.map(([cat, count]) => (
-              <li key={cat}>
-                <button
-                  onClick={() => {
-                    setSelectedCategory(cat);
-                    setMobileMenuOpen(false);
-                  }}
-                  className={`w-full px-4 py-2.5 flex items-center justify-between text-left hover:bg-slate-50 cursor-pointer ${
-                    selectedCategory === cat ? 'font-bold text-sky-700 bg-sky-50/70 border-l-4 border-sky-600' : 'text-slate-700'
-                  }`}
-                >
-                  <span>{cat}</span>
-                  <span className="text-xs text-slate-400">{count}</span>
-                </button>
-              </li>
-            ))}
+            {ALL_CATEGORIES.map((cat) => {
+              const count = categoryCounts.get(cat.name) || 0;
+              const isSelected = selectedCategory === cat.name;
+              return (
+                <li key={cat.name}>
+                  <button
+                    onClick={() => {
+                      setSelectedCategory(cat.name);
+                      setSelectedSub('ALL');
+                      setMobileMenuOpen(false);
+                    }}
+                    className={`w-full px-4 py-2 flex items-center justify-between text-left hover:bg-slate-50 cursor-pointer ${
+                      isSelected ? 'font-bold text-sky-700 bg-sky-50/70 border-l-4 border-sky-600' : 'text-slate-700'
+                    }`}
+                  >
+                    <span className="truncate pr-2">{cat.name}</span>
+                    {count > 0 && <span className="text-slate-400 shrink-0">{count}</span>}
+                  </button>
+                  {isSelected && cat.subs.length > 0 && (
+                    <div className="bg-slate-50 px-5 py-1.5 space-y-1 border-t border-slate-100">
+                      {cat.subs.map((sub) => (
+                        <button
+                          key={sub}
+                          onClick={() => setSelectedSub(selectedSub === sub ? 'ALL' : sub)}
+                          className={`block w-full text-left py-1 text-[11px] cursor-pointer ${
+                            selectedSub === sub ? 'font-bold text-sky-700' : 'text-slate-500 hover:text-slate-800'
+                          }`}
+                        >
+                          › {sub}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </aside>
 
@@ -318,10 +472,10 @@ export default function App() {
           {/* 4-Tile Trust Strip */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {[
-              { icon: FileText, title: 'GST Invoice', sub: 'Compliant tax billing', color: 'text-sky-600 bg-sky-50' },
-              { icon: Truck, title: 'Fast Dispatch', sub: 'Pan-India delivery', color: 'text-emerald-600 bg-emerald-50' },
-              { icon: Building2, title: 'B2B & Bulk', sub: 'Custom BOM quotes', color: 'text-amber-600 bg-amber-50' },
-              { icon: ShieldCheck, title: 'Live Stock Sync', sub: 'Real-time warehouse', color: 'text-indigo-600 bg-indigo-50' }
+              { icon: FileText, title: 'GST Invoice', sub: 'With every order', color: 'text-sky-600 bg-sky-50' },
+              { icon: Truck, title: 'Fast Dispatch', sub: 'Pan-India (2–6 days)', color: 'text-emerald-600 bg-emerald-50' },
+              { icon: Building2, title: 'Bulk & BOM', sub: 'Company quotes', color: 'text-amber-600 bg-amber-50' },
+              { icon: ShieldCheck, title: 'ESD Safe', sub: 'Verified components', color: 'text-indigo-600 bg-indigo-50' }
             ].map((t) => {
               const Icon = t.icon;
               return (
@@ -338,47 +492,111 @@ export default function App() {
             })}
           </div>
 
-          {/* Shop by Category Grid */}
+          {/* 12-Tile Shop by Category Grid */}
           <section id="categories-grid" className="space-y-3">
             <h2 className="text-lg font-bold text-slate-900">Shop by Category</h2>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {FEATURED_CATEGORIES.map((fc) => {
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5">
+              {FEATURED_TILES.map((fc) => {
                 const Icon = fc.icon;
                 const active = selectedCategory === fc.name;
                 return (
                   <button
                     key={fc.name}
-                    onClick={() => setSelectedCategory(active ? 'ALL' : fc.name)}
-                    className={`p-3.5 rounded-xl border text-center flex flex-col items-center gap-2 transition cursor-pointer ${
+                    onClick={() => {
+                      setSelectedCategory(active ? 'ALL' : fc.name);
+                      setSelectedSub('ALL');
+                    }}
+                    className={`p-3 rounded-xl border text-center flex flex-col items-center gap-2 transition cursor-pointer ${
                       active
                         ? 'bg-sky-50 border-sky-500 text-sky-800 shadow-xs'
                         : 'bg-white border-slate-200 hover:border-sky-300 text-slate-800'
                     }`}
                   >
                     <div className={`p-2 rounded-lg ${active ? 'bg-sky-100 text-sky-700' : 'bg-slate-100 text-emerald-700'}`}>
-                      <Icon className="w-5 h-5" />
+                      <Icon className="w-4 h-4" />
                     </div>
-                    <span className="text-xs font-semibold">{fc.name}</span>
+                    <span className="text-[11px] font-semibold leading-tight">{fc.name}</span>
                   </button>
                 );
               })}
             </div>
           </section>
 
-          {/* Product Grid */}
+          {/* Catalog Toolbar: Breadcrumb, Subcategories, Sort & View */}
           <section className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-slate-900">
-                {selectedCategory === 'ALL' ? 'All Components' : selectedCategory}
-                <span className="text-sm font-normal text-slate-500 ml-2">({filteredProducts.length})</span>
-              </h2>
-              {selectedCategory !== 'ALL' && (
-                <button
-                  onClick={() => setSelectedCategory('ALL')}
-                  className="text-xs font-semibold text-sky-700 hover:underline cursor-pointer"
-                >
-                  View all components →
-                </button>
+            <div className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-[11px] text-slate-400">
+                    <button onClick={() => { setSelectedCategory('ALL'); setSelectedSub('ALL'); }} className="hover:underline cursor-pointer">Home</button>
+                    {selectedCategory !== 'ALL' && <span> › <b className="text-slate-700">{selectedCategory}</b></span>}
+                    {selectedSub !== 'ALL' && <span> › <b className="text-sky-700">{selectedSub}</b></span>}
+                  </div>
+                  <h2 className="text-lg font-bold text-slate-900">
+                    {selectedCategory === 'ALL' ? 'All Electronic Components' : selectedCategory}
+                    <span className="text-sm font-normal text-slate-500 ml-2">({filteredProducts.length})</span>
+                  </h2>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-slate-200 rounded-lg cursor-pointer bg-slate-50">
+                    <input type="checkbox" checked={inStockOnly} onChange={(e) => setInStockOnly(e.target.checked)} />
+                    <span className="font-medium text-slate-700">In Stock Only</span>
+                  </label>
+
+                  <div className="inline-flex items-center gap-1.5 border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white">
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-slate-400" />
+                    <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="bg-transparent focus:outline-none font-medium text-slate-700">
+                      <option value="default">Sort: Default</option>
+                      <option value="name-asc">Name (A – Z)</option>
+                      <option value="name-desc">Name (Z – A)</option>
+                      <option value="price-asc">Price (Low › High)</option>
+                      <option value="price-desc">Price (High › Low)</option>
+                      <option value="stock">In Stock First</option>
+                    </select>
+                  </div>
+
+                  <div className="inline-flex border border-slate-200 rounded-lg overflow-hidden">
+                    <button
+                      onClick={() => setViewMode('grid')}
+                      className={`p-1.5 cursor-pointer ${viewMode === 'grid' ? 'bg-slate-900 text-white' : 'bg-white text-slate-500'}`}
+                      title="Grid View"
+                    >
+                      <LayoutGrid className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => setViewMode('list')}
+                      className={`p-1.5 cursor-pointer ${viewMode === 'list' ? 'bg-slate-900 text-white' : 'bg-white text-slate-500'}`}
+                      title="List View"
+                    >
+                      <List className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {activeCategoryMeta && activeCategoryMeta.subs.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100">
+                  <button
+                    onClick={() => setSelectedSub('ALL')}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
+                      selectedSub === 'ALL' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    All {activeCategoryMeta.name}
+                  </button>
+                  {activeCategoryMeta.subs.map((sub) => (
+                    <button
+                      key={sub}
+                      onClick={() => setSelectedSub(sub)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
+                        selectedSub === sub ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      {sub}
+                    </button>
+                  ))}
+                </div>
               )}
             </div>
 
@@ -387,16 +605,64 @@ export default function App() {
                 Loading live inventory...
               </div>
             ) : filteredProducts.length === 0 ? (
-              <div className="bg-white p-10 rounded-xl border border-slate-200 text-center text-sm text-slate-500">
-                No components matched your search.
+              <div className="bg-white p-10 rounded-xl border border-slate-200 text-center space-y-2">
+                <div className="text-sm font-medium text-slate-500">No components matched your filter.</div>
+                <button
+                  onClick={() => { setSelectedCategory('ALL'); setSelectedSub('ALL'); setSearch(''); setInStockOnly(false); }}
+                  className="text-xs font-semibold text-sky-700 hover:underline cursor-pointer"
+                >
+                  Reset all filters
+                </button>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className={viewMode === 'grid' ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4' : 'space-y-3'}>
                 {filteredProducts.map((p) => {
                   const inclGst = Number(p.sell_price) * (1 + Number(p.tax_rate) / 100);
                   const isOut = p.stock_qty <= 0;
                   const isLow = p.stock_qty > 0 && p.stock_qty <= p.min_stock;
                   const wished = wishlist.includes(p.id);
+
+                  if (viewMode === 'list') {
+                    return (
+                      <div key={p.id} className="bg-white rounded-xl border border-slate-200 p-3.5 flex flex-wrap sm:flex-nowrap items-center gap-4 hover:border-sky-300 transition">
+                        <div
+                          onClick={() => setActiveProduct(p)}
+                          className="w-20 h-20 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-center p-2 shrink-0 cursor-pointer overflow-hidden"
+                        >
+                          <ComponentImage src={p.image_url} alt={p.name} className="w-full h-full object-contain" iconClassName="w-8 h-8 text-slate-400" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <button onClick={() => setActiveProduct(p)} className="text-left text-sm font-bold text-slate-900 hover:text-sky-700 cursor-pointer">
+                            {p.name}
+                          </button>
+                          <div className="text-[11px] font-mono text-slate-500 mt-0.5">
+                            SKU: {p.sku} {p.mpn ? `• MPN: ${p.mpn}` : ''} • {p.category}
+                          </div>
+                          {p.notes && <div className="text-xs text-slate-500 line-clamp-1 mt-1">{p.notes}</div>}
+                        </div>
+                        <div className="text-right shrink-0 space-y-1">
+                          <div className="text-base font-bold text-slate-900">{formatRs(p.sell_price, cur)} <span className="text-[11px] font-normal text-slate-500">+ GST</span></div>
+                          <div className="text-[11px] text-slate-500">{formatRs(inclGst, cur)} incl. GST</div>
+                          <div className="flex items-center justify-end gap-1.5 pt-1">
+                            <button
+                              onClick={() => (isOut ? setActiveProduct(p) : addToCart(p, 1))}
+                              className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg cursor-pointer ${
+                                isOut ? 'border border-slate-300 text-slate-700' : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                              }`}
+                            >
+                              {isOut ? 'View Details' : 'Add to Cart'}
+                            </button>
+                            <button
+                              onClick={() => toggleWishlist(p)}
+                              className={`p-1.5 border rounded-lg cursor-pointer ${wished ? 'border-amber-400 bg-amber-50 text-amber-600' : 'border-slate-200 text-slate-400'}`}
+                            >
+                              <Heart className={`w-4 h-4 ${wished ? 'fill-current' : ''}`} />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
 
                   return (
                     <div
@@ -420,9 +686,7 @@ export default function App() {
                         >
                           {p.name}
                         </button>
-                        {p.mpn && (
-                          <div className="text-[11px] font-mono text-slate-500 mt-1 truncate">{p.mpn}</div>
-                        )}
+                        {p.mpn && <div className="text-[11px] font-mono text-slate-500 mt-1 truncate">{p.mpn}</div>}
                       </div>
 
                       <div className="mt-3 space-y-2.5">
@@ -435,11 +699,7 @@ export default function App() {
                         </div>
 
                         <div className="flex items-center gap-1.5 text-xs">
-                          <span
-                            className={`w-2 h-2 rounded-full ${
-                              isOut ? 'bg-slate-400' : isLow ? 'bg-amber-500' : 'bg-emerald-500'
-                            }`}
-                          />
+                          <span className={`w-2 h-2 rounded-full ${isOut ? 'bg-slate-400' : isLow ? 'bg-amber-500' : 'bg-emerald-500'}`} />
                           <span className={isOut ? 'text-slate-500' : isLow ? 'text-amber-700 font-medium' : 'text-emerald-700 font-medium'}>
                             {isOut ? 'Out of stock' : isLow ? `Only ${p.stock_qty} left` : `In stock (${p.stock_qty})`}
                           </span>
@@ -462,12 +722,10 @@ export default function App() {
                             </button>
                           )}
                           <button
-                            onClick={() => toggleWishlist(p.id)}
-                            title="Add to Wishlist"
+                            onClick={() => toggleWishlist(p)}
+                            title="Add to Wish List"
                             className={`p-1.5 border rounded-lg cursor-pointer ${
-                              wished
-                                ? 'border-amber-400 bg-amber-50 text-amber-600'
-                                : 'border-slate-200 text-slate-400 hover:text-amber-500'
+                              wished ? 'border-amber-400 bg-amber-50 text-amber-600' : 'border-slate-200 text-slate-400 hover:text-amber-500'
                             }`}
                           >
                             <Heart className={`w-4 h-4 ${wished ? 'fill-current' : ''}`} />
@@ -488,7 +746,7 @@ export default function App() {
             </h3>
             <p>
               Built for makers, embedded engineers, and OEM manufacturers across India. Every component in this catalog is
-              available from our warehouse inventory and ships with a compliant GST tax invoice.
+              stocked in our ESD-safe warehouse and ships with a compliant GST tax invoice.
             </p>
           </section>
         </main>
@@ -496,38 +754,40 @@ export default function App() {
 
       {/* Dark Footer */}
       <footer id="footer-contact" className="bg-slate-950 text-slate-300 mt-10 border-t border-slate-800">
-        <div className="max-w-[1280px] mx-auto px-4 py-10 space-y-8">
+        <div className="max-w-[1280px] mx-auto px-4 py-10">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 text-xs">
             <div className="space-y-2">
               <h4 className="text-sm font-bold text-white uppercase tracking-wider mb-3">Information</h4>
               <ul className="space-y-1.5">
-                <li>About TechArtMedia</li>
-                <li>GST Billing & Tax Invoices</li>
-                <li>Shipping & Delivery Policy</li>
-                <li>Terms & Conditions</li>
+                <li><button onClick={() => setActiveInfoPage(INFO_PAGES.faq)} className="hover:text-sky-300 cursor-pointer">FAQ</button></li>
+                <li><button onClick={() => setActiveInfoPage(INFO_PAGES.about)} className="hover:text-sky-300 cursor-pointer">About TechArtMedia</button></li>
+                <li><button onClick={() => setActiveInfoPage(INFO_PAGES.shipping)} className="hover:text-sky-300 cursor-pointer">Shipping & Return Policy</button></li>
+                <li><button onClick={() => setActiveInfoPage(INFO_PAGES.payment)} className="hover:text-sky-300 cursor-pointer">Payment Information</button></li>
+                <li><button onClick={() => setActiveInfoPage(INFO_PAGES.privacy)} className="hover:text-sky-300 cursor-pointer">Privacy & Terms</button></li>
               </ul>
             </div>
             <div className="space-y-2">
-              <h4 className="text-sm font-bold text-white uppercase tracking-wider mb-3">Explore & Support</h4>
+              <h4 className="text-sm font-bold text-white uppercase tracking-wider mb-3">Explore & Resources</h4>
               <ul className="space-y-1.5">
-                <li>Electronic Components & ICs</li>
-                <li>Bulk BOM Enquiries</li>
+                <li><button onClick={() => setActiveInfoPage(RESOURCE_PAGES.projects)} className="hover:text-sky-300 cursor-pointer">Engineering Projects</button></li>
+                <li><button onClick={() => setActiveInfoPage(RESOURCE_PAGES.tutorials)} className="hover:text-sky-300 cursor-pointer">Hardware Tutorials</button></li>
+                <li><button onClick={() => setActiveInfoPage(RESOURCE_PAGES.codelibrary)} className="hover:text-sky-300 cursor-pointer">Code Library & Pinouts</button></li>
+                <li><button onClick={() => setAccountOpen(true)} className="hover:text-sky-300 cursor-pointer">My Account & Order History</button></li>
               </ul>
             </div>
             <div className="space-y-2">
               <h4 className="text-sm font-bold text-white uppercase tracking-wider mb-3">Get in Touch</h4>
               <p className="font-semibold text-white">{settings.company_name || 'TechArtMedia Electronics'}</p>
               <p>{settings.company_address || 'Shop 14, Tech Hub Market, Station Road'}</p>
-              <p>Phone: {settings.company_phone || '+91 98765 43210'}</p>
+              <p>Phone / WhatsApp: {settings.company_phone || '+91 80870 84597'}</p>
               {settings.company_gstin && <p>GSTIN: {settings.company_gstin}</p>}
-              <p className="text-slate-400 pt-1">Payments: UPI, Cards, Net Banking, NEFT/RTGS/IMPS</p>
+              <p className="text-slate-400 pt-1">UPI: 8087084597@ptsbi · Cards · Net Banking · NEFT/IMPS</p>
             </div>
           </div>
         </div>
 
-        {/* Brand Gradient Copyright Bar */}
         <div className="bg-gradient-to-r from-emerald-700 via-sky-700 to-slate-900 text-white text-xs py-3 text-center font-medium">
-          Copyright © {new Date().getFullYear()} TechArtMedia — Design | Digital | Development. All Rights Reserved.
+          Copyright © {new Date().getFullYear()} TechArtMedia Electronics. All Rights Reserved.
         </div>
       </footer>
 
@@ -572,10 +832,21 @@ export default function App() {
 
       <ProductModal
         product={activeProduct}
+        related={activeProduct ? components.filter((c) => c.id !== activeProduct.id && c.category === activeProduct.category) : []}
+        onSelectProduct={(p) => setActiveProduct(p)}
+        wished={activeProduct ? wishlist.includes(activeProduct.id) : false}
+        onToggleWishlist={(id) => {
+          const comp = components.find((c) => c.id === id);
+          if (comp) toggleWishlist(comp);
+        }}
         currency={cur}
         onClose={() => setActiveProduct(null)}
         onAddToCart={addToCart}
       />
+
+      <InfoModal page={activeInfoPage} onClose={() => setActiveInfoPage(null)} />
+
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

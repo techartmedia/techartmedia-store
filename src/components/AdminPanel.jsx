@@ -37,7 +37,7 @@ const EMPTY_COMP = {
   tax_rate: 18, stock_qty: 0, min_stock: 5, image_url: '', notes: ''
 };
 
-export default function AdminPanel({ open, standalone = false, onClose, components, onRefreshStore, currency = '₹', settings = {} }) {
+export default function AdminPanel({ open, standalone = false, onClose, components, onRefreshStore, onNotify, currency = '₹', settings = {} }) {
   const [unlocked, setUnlocked] = useState(false);
   const [pin, setPin] = useState('');
   const [pinErr, setPinErr] = useState('');
@@ -58,6 +58,7 @@ export default function AdminPanel({ open, standalone = false, onClose, componen
   const [compForm, setCompForm] = useState(EMPTY_COMP);
   const [uploadingImg, setUploadingImg] = useState(false);
   const [savingComp, setSavingComp] = useState(false);
+  const [confirmDeleteComp, setConfirmDeleteComp] = useState(null);
   const [adminMsg, setAdminMsg] = useState('');
 
   const expectedPin = settings.admin_pin || 'admin123';
@@ -143,8 +144,9 @@ export default function AdminPanel({ open, standalone = false, onClose, componen
 
   if (!open) return null;
 
-  const flashMsg = (msg) => {
+  const flashMsg = (msg, type = 'success') => {
     setAdminMsg(msg);
+    onNotify?.({ type, title: 'Admin Update', message: msg });
     setTimeout(() => setAdminMsg(''), 3000);
   };
 
@@ -178,7 +180,7 @@ export default function AdminPanel({ open, standalone = false, onClose, componen
       if (nextStatus === 'CANCELLED') await onRefreshStore();
       flashMsg(`${order.invoice_no} → ${nextStatus}`);
     } catch (err) {
-      alert(err.message);
+      flashMsg(err.message, 'error');
     }
   };
 
@@ -227,8 +229,9 @@ export default function AdminPanel({ open, standalone = false, onClose, componen
     try {
       const url = await uploadComponentImage(file);
       setCompForm((f) => ({ ...f, image_url: url }));
+      flashMsg('Image uploaded to storage');
     } catch (err) {
-      alert(`Image upload failed: ${err.message}`);
+      flashMsg(`Image upload failed: ${err.message}`, 'error');
     } finally {
       setUploadingImg(false);
     }
@@ -243,7 +246,7 @@ export default function AdminPanel({ open, standalone = false, onClose, componen
       await onRefreshStore();
       flashMsg(editingComp?.id ? 'Component updated!' : 'New component added!');
     } catch (err) {
-      alert(err.message);
+      flashMsg(err.message, 'error');
     } finally {
       setSavingComp(false);
     }
@@ -254,18 +257,24 @@ export default function AdminPanel({ open, standalone = false, onClose, componen
       await adjustComponentStock(comp, Math.max(0, Number(comp.stock_qty) + delta));
       await onRefreshStore();
     } catch (err) {
-      alert(err.message);
+      flashMsg(err.message, 'error');
     }
   };
 
   const handleDeleteComp = async (comp) => {
-    if (!window.confirm(`Delete "${comp.name}" (${comp.sku}) from catalog?`)) return;
+    setConfirmDeleteComp(comp);
+  };
+
+  const confirmDeleteAction = async () => {
+    if (!confirmDeleteComp) return;
+    const comp = confirmDeleteComp;
+    setConfirmDeleteComp(null);
     try {
       await deleteComponent(comp.id);
       await onRefreshStore();
       flashMsg(`Deleted ${comp.sku}`);
     } catch (err) {
-      alert(err.message);
+      flashMsg(err.message, 'error');
     }
   };
 
@@ -819,6 +828,32 @@ export default function AdminPanel({ open, standalone = false, onClose, componen
               <button type="submit" disabled={savingComp} className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold cursor-pointer">{savingComp ? 'Saving...' : 'Save Component'}</button>
             </div>
           </form>
+        </div>
+      )}
+
+      {confirmDeleteComp && (
+        <div className="fixed inset-0 z-[70] bg-slate-950/70 flex items-center justify-center p-4" onClick={() => setConfirmDeleteComp(null)}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm border border-slate-200 p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-xl bg-rose-50 text-rose-600">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Delete Component?</h3>
+                <p className="text-xs text-slate-600 mt-1">
+                  Remove <b>{confirmDeleteComp.name}</b> (<span className="font-mono">{confirmDeleteComp.sku}</span>) from the store catalog?
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setConfirmDeleteComp(null)} className="px-3.5 py-2 border border-slate-300 rounded-xl text-xs font-semibold text-slate-700 cursor-pointer">
+                Cancel
+              </button>
+              <button type="button" onClick={confirmDeleteAction} className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold cursor-pointer">
+                Delete
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
