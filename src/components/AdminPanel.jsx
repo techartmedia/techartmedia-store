@@ -84,12 +84,19 @@ export default function AdminPanel({ open, standalone = false, initialUnlocked =
   const loadOrders = async () => {
     setLoadingOrders(true);
     try {
-      const [data, payData] = await Promise.all([fetchOrders(), fetchPayments()]);
-      setOrders(data);
-      setPayments(payData);
-      if (selectedOrder) {
-        const fresh = data.find((d) => d.id === selectedOrder.id);
-        if (fresh) setSelectedOrder(fresh);
+      const [ordRes, payRes] = await Promise.allSettled([fetchOrders(), fetchPayments()]);
+      if (ordRes.status === 'fulfilled') {
+        const data = ordRes.value;
+        setOrders(data);
+        if (selectedOrder) {
+          const fresh = data.find((d) => d.id === selectedOrder.id);
+          if (fresh) setSelectedOrder(fresh);
+        }
+      } else {
+        flashMsg(`Failed to load orders: ${ordRes.reason?.message || 'Error'}`, 'error');
+      }
+      if (payRes.status === 'fulfilled') {
+        setPayments(payRes.value);
       }
     } finally {
       setLoadingOrders(false);
@@ -836,7 +843,7 @@ export default function AdminPanel({ open, standalone = false, initialUnlocked =
                         ) : (
                           payments.map((p) => (
                             <tr key={p.id} className="hover:bg-slate-50">
-                              <td className="px-3.5 py-2.5 text-slate-500">{new Date(p.created_at).toLocaleString('en-IN')}</td>
+                              <td className="px-3.5 py-2.5 text-slate-500">{p.paid_at ? new Date(p.paid_at).toLocaleString('en-IN') : '—'}</td>
                               <td className="px-3.5 py-2.5 font-mono font-bold text-slate-900">{p.invoices?.invoice_no || '—'}</td>
                               <td className="px-3.5 py-2.5 text-slate-800">{p.invoices?.customer_name || 'Customer'}</td>
                               <td className="px-3.5 py-2.5 font-medium text-slate-700">{p.method}</td>

@@ -142,7 +142,7 @@ export async function fetchPayments() {
   const { data, error } = await supabase
     .from('payments')
     .select('*, invoices(invoice_no, customer_name, customer_phone, status, order_status)')
-    .order('created_at', { ascending: false });
+    .order('id', { ascending: false });
 
   if (error) throw new Error(error.message);
   return data || [];
