@@ -37,7 +37,7 @@ const EMPTY_COMP = {
   tax_rate: 18, stock_qty: 0, min_stock: 5, image_url: '', notes: ''
 };
 
-export default function AdminPanel({ open, onClose, components, onRefreshStore, currency = '₹', settings = {} }) {
+export default function AdminPanel({ open, standalone = false, onClose, components, onRefreshStore, currency = '₹', settings = {} }) {
   const [unlocked, setUnlocked] = useState(false);
   const [pin, setPin] = useState('');
   const [pinErr, setPinErr] = useState('');
@@ -183,9 +183,10 @@ export default function AdminPanel({ open, onClose, components, onRefreshStore, 
   };
 
   const handlePaymentUpdate = async (order, newStatus) => {
+    const newPaid = newStatus === 'PAID' ? order.total_amount : newStatus === 'UNPAID' ? 0 : order.paid_amount;
     const updated = await updateOrder(order.id, {
       status: newStatus,
-      paid_amount: newStatus === 'PAID' ? order.total_amount : newStatus === 'UNPAID' ? 0 : order.paid_amount
+      paid_amount: newPaid
     });
     setOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)));
     setSelectedOrder(updated);
@@ -269,8 +270,8 @@ export default function AdminPanel({ open, onClose, components, onRefreshStore, 
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-0 sm:p-4">
-      <div className="bg-slate-100 sm:rounded-2xl shadow-2xl w-full max-w-[1400px] h-full sm:h-[94vh] border border-slate-300 flex flex-col overflow-hidden">
+    <div className={standalone ? 'min-h-screen bg-slate-100 flex flex-col' : 'fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-0 sm:p-4'}>
+      <div className={standalone ? 'flex-1 flex flex-col w-full' : 'bg-slate-100 sm:rounded-2xl shadow-2xl w-full max-w-[1400px] h-full sm:h-[94vh] border border-slate-300 flex flex-col overflow-hidden'}>
         {/* Top Bar */}
         <div className="px-6 py-3.5 bg-slate-950 text-white flex items-center justify-between border-b border-slate-800">
           <div className="flex items-center gap-3">
@@ -288,8 +289,8 @@ export default function AdminPanel({ open, onClose, components, onRefreshStore, 
                 {adminMsg}
               </span>
             )}
-            <button onClick={onClose} className="p-1.5 text-slate-300 hover:text-white cursor-pointer">
-              <X className="w-5 h-5" />
+            <button onClick={onClose} className="px-3 py-1.5 text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg cursor-pointer inline-flex items-center gap-1.5">
+              {standalone ? '← View Storefront' : <X className="w-4 h-4" />}
             </button>
           </div>
         </div>

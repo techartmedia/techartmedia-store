@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Search, ShoppingCart, Phone, Heart, ChevronDown, Menu, X, Cpu, Zap, ShieldCheck,
-  Truck, FileText, Building2, Layers, Radio, Monitor, Cable, Gauge, Wrench, User, Shield
+  Truck, FileText, Building2, Layers, Radio, Monitor, Cable, Gauge, Wrench, User
 } from 'lucide-react';
 import { supabase } from './supabase';
 import { fetchStoreData, formatRs } from './storeApi';
@@ -43,7 +43,9 @@ export default function App() {
   const [cartOpen, setCartOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
-  const [adminOpen, setAdminOpen] = useState(false);
+  const [isAdminRoute, setIsAdminRoute] = useState(() =>
+    typeof window !== 'undefined' && (window.location.pathname.startsWith('/admin') || window.location.hash === '#admin')
+  );
   const [activeProduct, setActiveProduct] = useState(null);
   const [user, setUser] = useState(null);
 
@@ -125,6 +127,24 @@ export default function App() {
     return { count, total };
   }, [cart]);
 
+  if (isAdminRoute) {
+    return (
+      <AdminPanel
+        open={true}
+        standalone={true}
+        onClose={() => {
+          window.history.pushState({}, '', '/');
+          setIsAdminRoute(false);
+          load();
+        }}
+        components={components}
+        onRefreshStore={load}
+        currency={cur}
+        settings={settings}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       {/* Top Utility Bar */}
@@ -143,14 +163,6 @@ export default function App() {
             >
               <User className="w-3.5 h-3.5 text-sky-400" />
               <span>{user ? (user.user_metadata?.full_name || 'My Orders') : 'Login / Orders'}</span>
-            </button>
-            <span className="text-slate-700">|</span>
-            <button
-              onClick={() => setAdminOpen(true)}
-              className="inline-flex items-center gap-1 text-slate-300 hover:text-amber-300 cursor-pointer"
-            >
-              <Shield className="w-3.5 h-3.5 text-amber-400" />
-              <span>Admin</span>
             </button>
             <span className="text-slate-700 hidden sm:inline">|</span>
             <span className="hidden sm:inline">Wishlist ({wishlist.length})</span>
@@ -556,15 +568,6 @@ export default function App() {
         user={user}
         onAuthChange={setUser}
         currency={cur}
-      />
-
-      <AdminPanel
-        open={adminOpen}
-        onClose={() => setAdminOpen(false)}
-        components={components}
-        onRefreshStore={load}
-        currency={cur}
-        settings={settings}
       />
 
       <ProductModal
