@@ -393,8 +393,8 @@ export default function App() {
         </div>
 
         {/* Navigation Bar */}
-        <div className="bg-slate-900 text-white text-sm border-t border-slate-800 relative">
-          <div className="max-w-[1280px] mx-auto px-4 flex items-center gap-5 overflow-x-auto">
+        <div className="bg-slate-900 text-white text-sm border-t border-slate-800 relative z-30">
+          <div className="max-w-[1280px] mx-auto px-4 flex flex-wrap items-center gap-x-5 gap-y-1">
             <button
               onClick={() => {
                 setSelectedCategory('ALL');
@@ -420,7 +420,7 @@ export default function App() {
                 Resources <ChevronDown className="w-3.5 h-3.5" />
               </button>
               {resourcesOpen && (
-                <div className="absolute left-0 top-full bg-white text-slate-800 border border-slate-200 rounded-xl shadow-xl py-1.5 w-48 z-40 text-xs">
+                <div className="absolute left-0 top-full mt-0.5 bg-white text-slate-800 border border-slate-200 rounded-xl shadow-2xl py-1.5 w-52 z-50 text-xs">
                   <button
                     onClick={() => {
                       setProjectsOpen(true);
