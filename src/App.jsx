@@ -276,13 +276,6 @@ export default function App() {
                       >
                         Login
                       </button>
-                      <div className="border-t border-slate-100 my-1" />
-                      <button
-                        onClick={() => { setAccountInitialMode('admin'); setAccountOpen(true); setMyAccOpen(false); }}
-                        className="w-full px-3.5 py-2 text-left hover:bg-slate-50 font-semibold text-amber-700 cursor-pointer"
-                      >
-                        Admin Login
-                      </button>
                     </>
                   ) : (
                     <>
@@ -427,15 +420,24 @@ export default function App() {
                 Resources <ChevronDown className="w-3.5 h-3.5" />
               </button>
               {resourcesOpen && (
-                <div className="absolute left-0 top-full bg-white text-slate-800 border border-slate-200 rounded-xl shadow-xl py-1.5 w-44 z-40 text-xs">
+                <div className="absolute left-0 top-full bg-white text-slate-800 border border-slate-200 rounded-xl shadow-xl py-1.5 w-48 z-40 text-xs">
                   <button
                     onClick={() => {
                       setProjectsOpen(true);
                       setResourcesOpen(false);
                     }}
-                    className="w-full px-3.5 py-2 text-left hover:bg-slate-50 font-semibold text-sky-700 cursor-pointer"
+                    className="w-full px-3.5 py-2 text-left hover:bg-slate-50 font-semibold text-slate-900 cursor-pointer"
                   >
-                    Projects (Project List)
+                    Projects
+                  </button>
+                  <button
+                    onClick={() => {
+                      setProjectsOpen(true);
+                      setResourcesOpen(false);
+                    }}
+                    className="w-full pl-6 pr-3.5 py-1.5 text-left hover:bg-slate-50 font-medium text-sky-700 cursor-pointer"
+                  >
+                    › Project List
                   </button>
                   {[
                     ['tutorials', 'Tutorials'],
