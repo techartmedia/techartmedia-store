@@ -328,3 +328,63 @@ export function formatRs(val, symbol = '₹') {
   const num = Number(val) || 0;
   return `${symbol}${num.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
+
+export async function fetchProjects(activeOnly = false) {
+  let query = supabase.from('projects').select('*').order('id', { ascending: false });
+  if (activeOnly) query = query.eq('is_active', true);
+  const { data, error } = await query;
+  if (error) throw new Error(error.message);
+  return data || [];
+}
+
+export async function upsertProject(payload, id = null) {
+  const row = {
+    title: payload.title.trim(),
+    category: (payload.category || 'Embedded & IoT').trim(),
+    author: (payload.author || 'TechArtMedia Engineering').trim(),
+    summary: (payload.summary || '').trim(),
+    components_used: (payload.components_used || '').trim(),
+    content: (payload.content || '').trim(),
+    is_active: payload.is_active !== false
+  };
+  if (id) {
+    const { data, error } = await supabase.from('projects').update(row).eq('id', id).select().single();
+    if (error) throw new Error(error.message);
+    return data;
+  }
+  const { data, error } = await supabase.from('projects').insert(row).select().single();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function deleteProject(id) {
+  const { error } = await supabase.from('projects').delete().eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+export async function incrementProjectHits(project) {
+  const nextHits = (Number(project.hits) || 0) + 1;
+  await supabase.from('projects').update({ hits: nextHits }).eq('id', project.id);
+}
+
+export async function submitContactEnquiry({ name, email, phone, subject, message }) {
+  const { data, error } = await supabase
+    .from('contact_enquiries')
+    .insert({
+      name: name.trim(),
+      email: email.trim(),
+      phone: (phone || '').trim(),
+      subject: (subject || 'General Enquiry').trim(),
+      message: message.trim()
+    })
+    .select()
+    .single();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function fetchEnquiries() {
+  const { data, error } = await supabase.from('contact_enquiries').select('*').order('id', { ascending: false });
+  if (error) throw new Error(error.message);
+  return data || [];
+}

@@ -156,7 +156,7 @@ export default function CartDrawer({ open, onClose, cart, onUpdateQty, onRemove,
 
             <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-500">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-              <span>GST Tax Invoice • UPI / Cards / Net Banking / COD</span>
+              <span>UPI (8087084597@ptsbi) • Cards • Net Banking • COD</span>
             </div>
           </div>
         )}

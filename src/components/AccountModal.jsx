@@ -15,8 +15,16 @@ const STATUS_STYLE = {
   CANCELLED: 'bg-rose-100 text-rose-800'
 };
 
-export default function AccountModal({ open, onClose, user, onAuthChange, onAdminLoginSuccess, settings = {}, currency = '₹' }) {
-  const [mode, setMode] = useState('login'); // 'login' | 'register' | 'admin'
+export default function AccountModal({ open, initialMode = 'login', onClose, user, onAuthChange, onAdminLoginSuccess, settings = {}, currency = '₹' }) {
+  const [mode, setMode] = useState(initialMode); // 'login' | 'register' | 'admin'
+
+  useEffect(() => {
+    if (open && initialMode) {
+      setMode(initialMode);
+      setAuthError('');
+      setAuthMsg('');
+    }
+  }, [open, initialMode]);
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');

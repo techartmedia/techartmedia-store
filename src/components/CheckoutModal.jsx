@@ -33,10 +33,15 @@ export default function CheckoutModal({ open, onClose, cart, onClear, onEditCart
   const [activeStep, setActiveStep] = useState(1);
   const [maxUnlocked, setMaxUnlocked] = useState(1);
 
-  // Step 1: Checkout Options
-  const [accountMode, setAccountMode] = useState('guest'); // 'register' | 'guest'
+  // Step 1: Checkout Options (Login Required)
+  const [accountMode, setAccountMode] = useState('login'); // 'login' | 'register'
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+  const [regName, setRegName] = useState('');
+  const [regPhone, setRegPhone] = useState('');
+  const [regEmail, setRegEmail] = useState('');
+  const [regPass, setRegPass] = useState('');
+  const [authMsg, setAuthMsg] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
 
   // Step 2: Account & Billing Details
@@ -138,6 +143,7 @@ export default function CheckoutModal({ open, onClose, cart, onClear, onEditCart
   const handleStep1Login = async (e) => {
     e.preventDefault();
     setError('');
+    setAuthMsg('');
     setAuthLoading(true);
     try {
       const { error: authErr } = await supabase.auth.signInWithPassword({
@@ -146,6 +152,30 @@ export default function CheckoutModal({ open, onClose, cart, onClear, onEditCart
       });
       if (authErr) throw authErr;
       unlockAndGo(2);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleStep1Register = async (e) => {
+    e.preventDefault();
+    setError('');
+    setAuthMsg('');
+    setAuthLoading(true);
+    try {
+      const { data, error: signErr } = await supabase.auth.signUp({
+        email: regEmail.trim(),
+        password: regPass,
+        options: { data: { full_name: regName.trim(), phone: regPhone.trim() } }
+      });
+      if (signErr) throw signErr;
+      if (data.session) await supabase.auth.signOut();
+      setLoginEmail(regEmail.trim());
+      setRegPass('');
+      setAccountMode('login');
+      setAuthMsg('Registration successful! Please login with your Email ID and Password to continue checkout.');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -163,25 +193,6 @@ export default function CheckoutModal({ open, onClose, cart, onClear, onEditCart
       return setError('Please enter a complete Billing Address, City, and 6-digit PIN Code.');
     }
     if (!agreePolicy) return setError('Please agree to the Privacy Policy & Terms to continue.');
-
-    if (!user && accountMode === 'register') {
-      if (!email.trim()) return setError('Email is required to register an account.');
-      if (regPassword.length < 6) return setError('Password must be at least 6 characters.');
-      if (regPassword !== regConfirm) return setError('Passwords do not match.');
-      setAuthLoading(true);
-      try {
-        const { error: signErr } = await supabase.auth.signUp({
-          email: email.trim(),
-          password: regPassword,
-          options: { data: { full_name: `${firstName.trim()} ${lastName.trim()}`.trim(), phone: phone.trim() } }
-        });
-        if (signErr) throw signErr;
-      } catch (err) {
-        setAuthLoading(false);
-        return setError(err.message);
-      }
-      setAuthLoading(false);
-    }
 
     if (sameDelivery) {
       setDelivMode('same');
@@ -226,6 +237,11 @@ export default function CheckoutModal({ open, onClose, cart, onClear, onEditCart
 
   const finalizeOrder = async (paymentRef = '') => {
     if (cart.length === 0) return;
+    if (!user) {
+      setError('Login required: Please sign in before placing an order.');
+      setActiveStep(1);
+      return;
+    }
     setError('');
     setSubmitting(true);
     try {
@@ -404,64 +420,52 @@ export default function CheckoutModal({ open, onClose, cart, onClear, onEditCart
                     </div>
                   )}
 
-                  {/* STEP 1: Checkout Options */}
+                  {/* STEP 1: Checkout Options (Login Required) */}
                   <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-                    <StepHeader num={1} title="Checkout Options" />
+                    <StepHeader num={1} title="Account Login (Required)" />
                     {activeStep === 1 && (
-                      <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                        <div className="space-y-3 border-b sm:border-b-0 sm:border-r border-slate-200 pb-4 sm:pb-0 sm:pr-4">
-                          <div className="font-bold text-slate-900 text-sm">New Customer</div>
-                          <label className="flex items-start gap-2 cursor-pointer">
-                            <input type="radio" checked={accountMode === 'register'} onChange={() => setAccountMode('register')} className="mt-0.5" />
+                      <div className="p-4 space-y-3 text-xs">
+                        {user ? (
+                          <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-xl p-3">
                             <div>
-                              <div className="font-semibold text-slate-800">Register Account</div>
-                              <div className="text-slate-500">Save addresses & track order history</div>
+                              <div className="font-bold text-emerald-900">Signed in as {user.user_metadata?.full_name || user.email}</div>
+                              <div className="text-emerald-700">{user.email}</div>
                             </div>
-                          </label>
-                          <label className="flex items-start gap-2 cursor-pointer">
-                            <input type="radio" checked={accountMode === 'guest'} onChange={() => setAccountMode('guest')} className="mt-0.5" />
-                            <div>
-                              <div className="font-semibold text-slate-800">Guest Checkout</div>
-                              <div className="text-slate-500">Fast checkout without creating a password</div>
-                            </div>
-                          </label>
-                          <button
-                            type="button"
-                            onClick={() => unlockAndGo(2)}
-                            className="w-full py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-lg cursor-pointer"
-                          >
-                            Continue
-                          </button>
-                        </div>
-
-                        <form onSubmit={handleStep1Login} className="space-y-2.5">
-                          <div className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
-                            <LogIn className="w-4 h-4 text-sky-600" /> Returning Customer
+                            <button type="button" onClick={() => unlockAndGo(2)} className="px-4 py-2 bg-emerald-600 text-white font-semibold rounded-lg cursor-pointer">
+                              Continue to Billing →
+                            </button>
                           </div>
-                          <input
-                            required
-                            type="email"
-                            value={loginEmail}
-                            onChange={(e) => setLoginEmail(e.target.value)}
-                            placeholder="E-Mail Address"
-                            className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-                          />
-                          <input
-                            required
-                            type="password"
-                            value={loginPassword}
-                            onChange={(e) => setLoginPassword(e.target.value)}
-                            placeholder="Password"
-                            className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-                          />
-                          <button
-                            type="submit"
-                            disabled={authLoading}
-                            className="w-full py-2 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded-lg cursor-pointer"
-                          >
-                            {authLoading ? 'Signing in...' : 'Sign In & Continue'}
-                          </button>
-                        </form>
+                        ) : (
+                          <>
+                            <div className="bg-amber-50 border border-amber-200 text-amber-900 px-3 py-2 rounded-lg font-medium">
+                              Please login or register an account to place an order.
+                            </div>
+                            {authMsg && <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-3 py-2 rounded-lg">{authMsg}</div>}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                              <form onSubmit={handleStep1Login} className="space-y-2.5 border-b sm:border-b-0 sm:border-r border-slate-200 pb-4 sm:pb-0 sm:pr-4">
+                                <div className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
+                                  <LogIn className="w-4 h-4 text-sky-600" /> Customer Login
+                                </div>
+                                <input required type="email" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} placeholder="Email ID *" className="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+                                <input required type="password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} placeholder="Password *" className="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+                                <button type="submit" disabled={authLoading} className="w-full py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-lg cursor-pointer">
+                                  {authLoading ? 'Signing in...' : 'Login & Continue'}
+                                </button>
+                              </form>
+
+                              <form onSubmit={handleStep1Register} className="space-y-2.5">
+                                <div className="font-bold text-slate-900 text-sm">New Customer? Register</div>
+                                <input required value={regName} onChange={(e) => setRegName(e.target.value)} placeholder="Full Name *" className="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+                                <input required value={regPhone} onChange={(e) => setRegPhone(e.target.value)} placeholder="Phone / WhatsApp *" className="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+                                <input required type="email" value={regEmail} onChange={(e) => setRegEmail(e.target.value)} placeholder="Email ID *" className="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+                                <input required type="password" minLength={6} value={regPass} onChange={(e) => setRegPass(e.target.value)} placeholder="Password (min 6 chars) *" className="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+                                <button type="submit" disabled={authLoading} className="w-full py-2 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded-lg cursor-pointer">
+                                  {authLoading ? 'Registering...' : 'Register Account'}
+                                </button>
+                              </form>
+                            </div>
+                          </>
+                        )}
                       </div>
                     )}
                   </div>

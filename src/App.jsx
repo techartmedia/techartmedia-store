@@ -4,7 +4,7 @@ import {
   Truck, FileText, Building2, User, LayoutGrid, List, SlidersHorizontal, BookOpen
 } from 'lucide-react';
 import { supabase } from './supabase';
-import { fetchStoreData, formatRs } from './storeApi';
+import { fetchProjects, fetchStoreData, formatRs } from './storeApi';
 import { ALL_CATEGORIES, FEATURED_TILES, INFO_PAGES, RESOURCE_PAGES } from './data/catalogMeta';
 import CartDrawer from './components/CartDrawer';
 import CheckoutModal from './components/CheckoutModal';
@@ -13,10 +13,13 @@ import AdminPanel from './components/AdminPanel';
 import ProductModal from './components/ProductModal';
 import ComponentImage from './components/ComponentImage';
 import InfoModal from './components/InfoModal';
+import ProjectsModal from './components/ProjectsModal';
+import ContactModal from './components/ContactModal';
 import ToastContainer from './components/ToastContainer';
 
 export default function App() {
   const [components, setComponents] = useState([]);
+  const [projects, setProjects] = useState([]);
   const [settings, setSettings] = useState({});
   const [loading, setLoading] = useState(true);
 
@@ -28,7 +31,7 @@ export default function App() {
   const [viewMode, setViewMode] = useState('grid');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [resourcesOpen, setResourcesOpen] = useState(false);
-  const [infoMenuOpen, setInfoMenuOpen] = useState(false);
+  const [myAccOpen, setMyAccOpen] = useState(false);
 
   const [cart, setCart] = useState(() => {
     try {
@@ -41,6 +44,9 @@ export default function App() {
   const [cartOpen, setCartOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [accountInitialMode, setAccountInitialMode] = useState('login');
+  const [projectsOpen, setProjectsOpen] = useState(false);
+  const [contactOpen, setContactOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [activeInfoPage, setActiveInfoPage] = useState(null);
   const [isAdminRoute, setIsAdminRoute] = useState(() =>
@@ -67,9 +73,10 @@ export default function App() {
   const load = async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const data = await fetchStoreData();
+      const [data, projData] = await Promise.all([fetchStoreData(), fetchProjects(true)]);
       setComponents(data.components);
       setSettings(data.settings);
+      setProjects(projData);
     } catch (err) {
       if (!silent) notify({ type: 'error', title: 'Store Load Error', message: err.message });
     } finally {
@@ -87,6 +94,7 @@ export default function App() {
     const channel = supabase
       .channel('storefront-live-sync')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'components' }, () => load(true))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'projects' }, () => load(true))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, () => load(true))
       .subscribe();
 
@@ -114,6 +122,16 @@ export default function App() {
     }
     return counts;
   }, [visibleComponents]);
+
+  const sidebarCategories = useMemo(() => {
+    const metaByName = new Map(ALL_CATEGORIES.map((c) => [c.name, c.subs]));
+    return Array.from(categoryCounts.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([name, count]) => ({ name, count, subs: metaByName.get(name) || [] }));
+  }, [categoryCounts]);
+
+  const newArrivals = useMemo(() => visibleComponents.slice(0, 8), [visibleComponents]);
+  const isFiltering = search.trim() !== '' || selectedCategory !== 'ALL' || selectedSub !== 'ALL' || inStockOnly;
 
   const activeCategoryMeta = useMemo(
     () => ALL_CATEGORIES.find((cat) => cat.name === selectedCategory) || null,
@@ -226,24 +244,77 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       {/* Top Utility Bar */}
-      <div className="bg-slate-950 text-slate-300 text-xs">
+      <div className="bg-slate-950 text-slate-300 text-xs relative z-40">
         <div className="max-w-[1280px] mx-auto px-4 py-1.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            <span>GST Invoice with every order · Pan-India Dispatch</span>
+            <span>TechArtMedia Electronics · Verified Components</span>
           </div>
           <div className="flex items-center gap-3 sm:gap-4">
-            <button
-              onClick={() => setAccountOpen(true)}
-              className="inline-flex items-center gap-1.5 text-slate-200 hover:text-sky-300 cursor-pointer font-medium"
-            >
-              <User className="w-3.5 h-3.5 text-sky-400" />
-              <span>{user ? (user.user_metadata?.full_name || 'Account') : 'Account'}</span>
-            </button>
+            <div className="relative">
+              <button
+                onClick={() => setMyAccOpen((o) => !o)}
+                className="inline-flex items-center gap-1 text-slate-200 hover:text-sky-300 cursor-pointer font-medium"
+              >
+                <User className="w-3.5 h-3.5 text-sky-400" />
+                <span>{user ? (user.user_metadata?.full_name || 'My Account') : 'My Account'}</span>
+                <ChevronDown className="w-3 h-3" />
+              </button>
+              {myAccOpen && (
+                <div className="absolute right-0 top-full mt-1.5 bg-white text-slate-800 border border-slate-200 rounded-xl shadow-xl py-1.5 w-44 z-50 text-xs">
+                  {!user ? (
+                    <>
+                      <button
+                        onClick={() => { setAccountInitialMode('register'); setAccountOpen(true); setMyAccOpen(false); }}
+                        className="w-full px-3.5 py-2 text-left hover:bg-slate-50 font-medium cursor-pointer"
+                      >
+                        Register
+                      </button>
+                      <button
+                        onClick={() => { setAccountInitialMode('login'); setAccountOpen(true); setMyAccOpen(false); }}
+                        className="w-full px-3.5 py-2 text-left hover:bg-slate-50 font-medium cursor-pointer"
+                      >
+                        Login
+                      </button>
+                      <div className="border-t border-slate-100 my-1" />
+                      <button
+                        onClick={() => { setAccountInitialMode('admin'); setAccountOpen(true); setMyAccOpen(false); }}
+                        className="w-full px-3.5 py-2 text-left hover:bg-slate-50 font-semibold text-amber-700 cursor-pointer"
+                      >
+                        Admin Login
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        onClick={() => { setAccountOpen(true); setMyAccOpen(false); }}
+                        className="w-full px-3.5 py-2 text-left hover:bg-slate-50 font-medium cursor-pointer"
+                      >
+                        My Order History
+                      </button>
+                      <button
+                        onClick={async () => { await supabase.auth.signOut(); setUser(null); setMyAccOpen(false); }}
+                        className="w-full px-3.5 py-2 text-left hover:bg-rose-50 text-rose-600 font-medium cursor-pointer"
+                      >
+                        Logout
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
             <span className="text-slate-700 hidden sm:inline">|</span>
             <span className="hidden sm:inline">Wish List ({wishlist.length})</span>
             <button
-              onClick={() => (cart.length > 0 ? setCheckoutOpen(true) : setCartOpen(true))}
+              onClick={() => {
+                if (!user) {
+                  notify({ type: 'warning', title: 'Login Required', message: 'Please login or register before placing an order.' });
+                  setAccountInitialMode('login');
+                  setAccountOpen(true);
+                  return;
+                }
+                cart.length > 0 ? setCheckoutOpen(true) : setCartOpen(true);
+              }}
               className="font-medium text-amber-400 hover:text-amber-300 cursor-pointer"
             >
               Checkout
@@ -343,22 +414,30 @@ export default function App() {
             <a href="#categories-grid" className="py-2.5 hover:text-sky-300 whitespace-nowrap font-medium">
               Shop by Category
             </a>
+            <a href="#new-arrivals" className="py-2.5 hover:text-sky-300 whitespace-nowrap font-medium">
+              New Arrivals
+            </a>
 
             <div className="relative">
               <button
                 type="button"
-                onClick={() => {
-                  setResourcesOpen((o) => !o);
-                  setInfoMenuOpen(false);
-                }}
+                onClick={() => setResourcesOpen((o) => !o)}
                 className="py-2.5 hover:text-sky-300 whitespace-nowrap font-medium inline-flex items-center gap-1 cursor-pointer"
               >
                 Resources <ChevronDown className="w-3.5 h-3.5" />
               </button>
               {resourcesOpen && (
                 <div className="absolute left-0 top-full bg-white text-slate-800 border border-slate-200 rounded-xl shadow-xl py-1.5 w-44 z-40 text-xs">
+                  <button
+                    onClick={() => {
+                      setProjectsOpen(true);
+                      setResourcesOpen(false);
+                    }}
+                    className="w-full px-3.5 py-2 text-left hover:bg-slate-50 font-semibold text-sky-700 cursor-pointer"
+                  >
+                    Projects (Project List)
+                  </button>
                   {[
-                    ['projects', 'Projects'],
                     ['tutorials', 'Tutorials'],
                     ['codelibrary', 'Code Library'],
                     ['blog', 'Engineering Blog']
@@ -378,50 +457,20 @@ export default function App() {
               )}
             </div>
 
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  setInfoMenuOpen((o) => !o);
-                  setResourcesOpen(false);
-                }}
-                className="py-2.5 hover:text-sky-300 whitespace-nowrap font-medium inline-flex items-center gap-1 cursor-pointer"
-              >
-                Policies & FAQ <ChevronDown className="w-3.5 h-3.5" />
-              </button>
-              {infoMenuOpen && (
-                <div className="absolute left-0 top-full bg-white text-slate-800 border border-slate-200 rounded-xl shadow-xl py-1.5 w-48 z-40 text-xs">
-                  {[
-                    ['faq', 'FAQ'],
-                    ['about', 'About Us'],
-                    ['shipping', 'Shipping & Return'],
-                    ['payment', 'Payment Information'],
-                    ['privacy', 'Privacy & Terms']
-                  ].map(([key, label]) => (
-                    <button
-                      key={key}
-                      onClick={() => {
-                        setActiveInfoPage(INFO_PAGES[key]);
-                        setInfoMenuOpen(false);
-                      }}
-                      className="w-full px-3.5 py-2 text-left hover:bg-slate-50 font-medium cursor-pointer"
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <a href="#footer-contact" className="py-2.5 hover:text-sky-300 whitespace-nowrap font-medium">
-              Contact Us
-            </a>
             <button
               type="button"
-              onClick={() => setAccountOpen(true)}
-              className="py-2.5 hover:text-sky-300 whitespace-nowrap font-medium cursor-pointer ml-auto"
+              onClick={() => setActiveInfoPage(INFO_PAGES.faq)}
+              className="py-2.5 hover:text-sky-300 whitespace-nowrap font-medium cursor-pointer"
             >
-              Account
+              FAQ
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setContactOpen(true)}
+              className="py-2.5 hover:text-sky-300 whitespace-nowrap font-medium cursor-pointer"
+            >
+              Contact Us
             </button>
           </div>
         </div>
@@ -451,8 +500,8 @@ export default function App() {
                 <span className="text-slate-400">{visibleComponents.length}</span>
               </button>
             </li>
-            {ALL_CATEGORIES.map((cat) => {
-              const count = categoryCounts.get(cat.name) || 0;
+            {sidebarCategories.map((cat) => {
+              const count = cat.count;
               const isSelected = selectedCategory === cat.name;
               return (
                 <li key={cat.name}>
@@ -467,7 +516,7 @@ export default function App() {
                     }`}
                   >
                     <span className="truncate pr-2">{cat.name}</span>
-                    {count > 0 && <span className="text-slate-400 shrink-0">{count}</span>}
+                    <span className="text-slate-400 shrink-0">{count}</span>
                   </button>
                   {isSelected && cat.subs.length > 0 && (
                     <div className="bg-slate-50 px-5 py-1.5 space-y-1 border-t border-slate-100">
@@ -492,58 +541,107 @@ export default function App() {
 
         {/* Right Main Column */}
         <main className="md:col-span-9 space-y-6">
-          {/* 4-Tile Trust Strip */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            {[
-              { icon: FileText, title: 'GST Invoice', sub: 'With every order', color: 'text-sky-600 bg-sky-50' },
-              { icon: Truck, title: 'Fast Dispatch', sub: 'Pan-India (2–6 days)', color: 'text-emerald-600 bg-emerald-50' },
-              { icon: Building2, title: 'Bulk & BOM', sub: 'Company quotes', color: 'text-amber-600 bg-amber-50' },
-              { icon: ShieldCheck, title: 'ESD Safe', sub: 'Verified components', color: 'text-indigo-600 bg-indigo-50' }
-            ].map((t) => {
-              const Icon = t.icon;
-              return (
-                <div key={t.title} className="bg-white p-3.5 rounded-xl border border-slate-200 flex items-center gap-3 shadow-2xs">
-                  <div className={`p-2.5 rounded-xl ${t.color}`}>
-                    <Icon className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-slate-900">{t.title}</div>
-                    <div className="text-[11px] text-slate-500">{t.sub}</div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* 12-Tile Shop by Category Grid */}
-          <section id="categories-grid" className="space-y-3">
-            <h2 className="text-lg font-bold text-slate-900">Shop by Category</h2>
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5">
-              {FEATURED_TILES.map((fc) => {
-                const Icon = fc.icon;
-                const active = selectedCategory === fc.name;
-                return (
-                  <button
-                    key={fc.name}
-                    onClick={() => {
-                      setSelectedCategory(active ? 'ALL' : fc.name);
-                      setSelectedSub('ALL');
-                    }}
-                    className={`p-3 rounded-xl border text-center flex flex-col items-center gap-2 transition cursor-pointer ${
-                      active
-                        ? 'bg-sky-50 border-sky-500 text-sky-800 shadow-xs'
-                        : 'bg-white border-slate-200 hover:border-sky-300 text-slate-800'
-                    }`}
-                  >
-                    <div className={`p-2 rounded-lg ${active ? 'bg-sky-100 text-sky-700' : 'bg-slate-100 text-emerald-700'}`}>
-                      <Icon className="w-4 h-4" />
+          {!isFiltering && (
+            <>
+              {/* 4-Tile Trust Strip */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                {[
+                  { icon: FileText, title: 'Tax Invoice', sub: 'B2B GSTIN support', color: 'text-sky-600 bg-sky-50' },
+                  { icon: Truck, title: 'Fast Dispatch', sub: '2–6 business days', color: 'text-emerald-600 bg-emerald-50' },
+                  { icon: Building2, title: 'Bulk & BOM', sub: 'Company quotes', color: 'text-amber-600 bg-amber-50' },
+                  { icon: ShieldCheck, title: 'ESD Safe', sub: 'Verified components', color: 'text-indigo-600 bg-indigo-50' }
+                ].map((t) => {
+                  const Icon = t.icon;
+                  return (
+                    <div key={t.title} className="bg-white p-3.5 rounded-xl border border-slate-200 flex items-center gap-3 shadow-2xs">
+                      <div className={`p-2.5 rounded-xl ${t.color}`}>
+                        <Icon className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <div className="text-xs font-bold text-slate-900">{t.title}</div>
+                        <div className="text-[11px] text-slate-500">{t.sub}</div>
+                      </div>
                     </div>
-                    <span className="text-[11px] font-semibold leading-tight">{fc.name}</span>
+                  );
+                })}
+              </div>
+
+              {/* 12-Tile Shop by Category Grid */}
+              <section id="categories-grid" className="space-y-3">
+                <h2 className="text-lg font-bold text-slate-900">Shop by Category</h2>
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5">
+                  {FEATURED_TILES.map((fc) => {
+                    const Icon = fc.icon;
+                    const active = selectedCategory === fc.name;
+                    return (
+                      <button
+                        key={fc.name}
+                        onClick={() => {
+                          setSelectedCategory(active ? 'ALL' : fc.name);
+                          setSelectedSub('ALL');
+                        }}
+                        className={`p-3 rounded-xl border text-center flex flex-col items-center gap-2 transition cursor-pointer ${
+                          active
+                            ? 'bg-sky-50 border-sky-500 text-sky-800 shadow-xs'
+                            : 'bg-white border-slate-200 hover:border-sky-300 text-slate-800'
+                        }`}
+                      >
+                        <div className={`p-2 rounded-lg ${active ? 'bg-sky-100 text-sky-700' : 'bg-slate-100 text-emerald-700'}`}>
+                          <Icon className="w-4 h-4" />
+                        </div>
+                        <span className="text-[11px] font-semibold leading-tight">{fc.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* New Arrivals Section */}
+              <section id="new-arrivals" className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-lg font-bold text-slate-900">New Arrivals</h2>
+                  <button
+                    onClick={() => setSortBy('default')}
+                    className="text-xs font-semibold text-sky-700 hover:underline cursor-pointer"
+                  >
+                    Latest components →
                   </button>
-                );
-              })}
-            </div>
-          </section>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {newArrivals.map((p) => {
+                    const inclGst = Number(p.sell_price) * (1 + Number(p.tax_rate) / 100);
+                    return (
+                      <div key={p.id} className="bg-white rounded-xl border border-slate-200 p-3 flex flex-col justify-between hover:border-sky-300 transition">
+                        <div>
+                          <div
+                            onClick={() => setActiveProduct(p)}
+                            className="aspect-square rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-center p-2 mb-2 cursor-pointer overflow-hidden"
+                          >
+                            <ComponentImage src={p.image_url} alt={p.name} className="w-full h-full object-contain" iconClassName="w-9 h-9 text-slate-400" />
+                          </div>
+                          <button onClick={() => setActiveProduct(p)} className="text-left text-xs font-semibold text-slate-900 hover:text-sky-700 line-clamp-2 cursor-pointer">
+                            {p.name}
+                          </button>
+                        </div>
+                        <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between">
+                          <div>
+                            <div className="text-xs font-bold text-slate-900">{formatRs(p.sell_price, cur)}</div>
+                            <div className="text-[10px] text-slate-400">{formatRs(inclGst, cur)} incl.</div>
+                          </div>
+                          <button
+                            onClick={() => (p.stock_qty > 0 ? addToCart(p, 1) : setActiveProduct(p))}
+                            className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold rounded-lg cursor-pointer"
+                          >
+                            {p.stock_qty > 0 ? 'Add' : 'View'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            </>
+          )}
 
           {/* Catalog Toolbar: Breadcrumb, Subcategories, Sort & View */}
           <section className="space-y-3">
@@ -830,7 +928,15 @@ export default function App() {
         }}
         onRemove={(id) => setCart((prev) => prev.filter((i) => i.id !== id))}
         onClear={() => setCart([])}
-        onProceedCheckout={() => setCheckoutOpen(true)}
+        onProceedCheckout={() => {
+          if (!user) {
+            notify({ type: 'warning', title: 'Login Required', message: 'Please login or register to place an order.' });
+            setAccountInitialMode('login');
+            setAccountOpen(true);
+            return;
+          }
+          setCheckoutOpen(true);
+        }}
       />
 
       <CheckoutModal
@@ -847,12 +953,26 @@ export default function App() {
 
       <AccountModal
         open={accountOpen}
+        initialMode={accountInitialMode}
         onClose={() => setAccountOpen(false)}
         user={user}
         onAuthChange={setUser}
         onAdminLoginSuccess={() => setAdminOpen(true)}
         settings={settings}
         currency={cur}
+      />
+
+      <ProjectsModal
+        open={projectsOpen}
+        onClose={() => setProjectsOpen(false)}
+        projects={projects}
+      />
+
+      <ContactModal
+        open={contactOpen}
+        onClose={() => setContactOpen(false)}
+        settings={settings}
+        onNotify={notify}
       />
 
       <AdminPanel

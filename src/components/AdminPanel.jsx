@@ -2,11 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   X, Shield, Package, ShoppingBag, Plus, Edit3, Trash2, Search,
   Upload, TrendingUp, AlertTriangle, CheckCircle2, Truck, RefreshCw, Printer, ArrowRight,
-  LayoutDashboard, Users, Settings as SettingsIcon, Download, Eye, EyeOff
+  LayoutDashboard, Users, Settings as SettingsIcon, Download, Eye, EyeOff, FolderKanban, MessageSquare
 } from 'lucide-react';
 import {
-  adjustComponentStock, advanceOrderStatus, deleteComponent, fetchOrders, fetchPayments, formatRs,
-  recordOrderPayment, toggleComponentVisibility, updateOrder, uploadComponentImage, upsertComponent
+  adjustComponentStock, advanceOrderStatus, deleteComponent, deleteProject, fetchEnquiries,
+  fetchOrders, fetchPayments, fetchProjects, formatRs, recordOrderPayment,
+  toggleComponentVisibility, updateOrder, uploadComponentImage, upsertComponent, upsertProject
 } from '../storeApi';
 import { supabase } from '../supabase';
 import ComponentImage from './ComponentImage';
@@ -48,6 +49,10 @@ export default function AdminPanel({ open, standalone = false, initialUnlocked =
   const [tab, setTab] = useState('overview');
   const [orders, setOrders] = useState([]);
   const [payments, setPayments] = useState([]);
+  const [projects, setProjects] = useState([]);
+  const [enquiries, setEnquiries] = useState([]);
+  const [editingProject, setEditingProject] = useState(null);
+  const [projForm, setProjForm] = useState({ title: '', category: 'Embedded & IoT', author: 'TechArtMedia Engineering', summary: '', components_used: '', content: '', is_active: true });
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [orderSearch, setOrderSearch] = useState('');
   const [orderFilter, setOrderFilter] = useState('ALL');
@@ -84,7 +89,9 @@ export default function AdminPanel({ open, standalone = false, initialUnlocked =
   const loadOrders = async () => {
     setLoadingOrders(true);
     try {
-      const [ordRes, payRes] = await Promise.allSettled([fetchOrders(), fetchPayments()]);
+      const [ordRes, payRes, projRes, enqRes] = await Promise.allSettled([
+        fetchOrders(), fetchPayments(), fetchProjects(false), fetchEnquiries()
+      ]);
       if (ordRes.status === 'fulfilled') {
         const data = ordRes.value;
         setOrders(data);
@@ -95,9 +102,9 @@ export default function AdminPanel({ open, standalone = false, initialUnlocked =
       } else {
         flashMsg(`Failed to load orders: ${ordRes.reason?.message || 'Error'}`, 'error');
       }
-      if (payRes.status === 'fulfilled') {
-        setPayments(payRes.value);
-      }
+      if (payRes.status === 'fulfilled') setPayments(payRes.value);
+      if (projRes.status === 'fulfilled') setProjects(projRes.value);
+      if (enqRes.status === 'fulfilled') setEnquiries(enqRes.value);
     } finally {
       setLoadingOrders(false);
     }
@@ -476,7 +483,9 @@ export default function AdminPanel({ open, standalone = false, initialUnlocked =
                   { id: 'orders', label: `Orders (${orders.length})`, icon: ShoppingBag },
                   { id: 'payments', label: `Payments (${payments.length})`, icon: TrendingUp },
                   { id: 'inventory', label: `Inventory (${components.length})`, icon: Package },
+                  { id: 'projects', label: `Projects (${projects.length})`, icon: FolderKanban },
                   { id: 'customers', label: `Customers (${customerList.length})`, icon: Users },
+                  { id: 'enquiries', label: `Enquiries (${enquiries.length})`, icon: MessageSquare },
                   { id: 'settings', label: 'Store Settings', icon: SettingsIcon }
                 ].map((nav) => {
                   const Icon = nav.icon;
@@ -512,7 +521,9 @@ export default function AdminPanel({ open, standalone = false, initialUnlocked =
                   { id: 'orders', label: `Orders (${orders.length})` },
                   { id: 'payments', label: `Payments (${payments.length})` },
                   { id: 'inventory', label: `Inventory (${components.length})` },
+                  { id: 'projects', label: `Projects (${projects.length})` },
                   { id: 'customers', label: `Customers (${customerList.length})` },
+                  { id: 'enquiries', label: `Enquiries (${enquiries.length})` },
                   { id: 'settings', label: 'Settings' }
                 ].map((t) => (
                   <button
@@ -869,6 +880,107 @@ export default function AdminPanel({ open, standalone = false, initialUnlocked =
                 </div>
               )}
 
+              {/* PROJECTS TAB */}
+              {tab === 'projects' && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900">Project List Management ({projects.length})</h3>
+                      <p className="text-xs text-slate-500">Projects added here appear in Storefront → Resources → Projects</p>
+                    </div>
+                    <button
+                      onClick={() => {
+                        setEditingProject({ isNew: true });
+                        setProjForm({ title: '', category: 'Embedded & IoT', author: 'TechArtMedia Engineering', summary: '', components_used: '', content: '', is_active: true });
+                      }}
+                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" /> Add Project
+                    </button>
+                  </div>
+
+                  <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-100 text-slate-600 uppercase text-[11px]">
+                        <tr>
+                          <th className="px-3.5 py-2.5">Project Title</th>
+                          <th className="px-3.5 py-2.5">Category</th>
+                          <th className="px-3.5 py-2.5">Hits</th>
+                          <th className="px-3.5 py-2.5">Status</th>
+                          <th className="px-3.5 py-2.5 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {projects.map((p) => (
+                          <tr key={p.id} className="hover:bg-slate-50">
+                            <td className="px-3.5 py-2.5">
+                              <div className="font-semibold text-slate-900">{p.title}</div>
+                              <div className="text-[11px] text-slate-500 line-clamp-1">{p.summary}</div>
+                            </td>
+                            <td className="px-3.5 py-2.5 text-slate-600">{p.category}</td>
+                            <td className="px-3.5 py-2.5 font-mono">{p.hits || 0}</td>
+                            <td className="px-3.5 py-2.5">
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${p.is_active !== false ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}>
+                                {p.is_active !== false ? 'Visible' : 'Hidden'}
+                              </span>
+                            </td>
+                            <td className="px-3.5 py-2.5 text-right space-x-1">
+                              <button
+                                onClick={() => {
+                                  setEditingProject(p);
+                                  setProjForm({
+                                    title: p.title || '', category: p.category || 'Embedded & IoT',
+                                    author: p.author || 'TechArtMedia Engineering', summary: p.summary || '',
+                                    components_used: p.components_used || '', content: p.content || '',
+                                    is_active: p.is_active !== false
+                                  });
+                                }}
+                                className="p-1.5 text-sky-700 hover:bg-sky-50 rounded-lg cursor-pointer"
+                              >
+                                <Edit3 className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={async () => {
+                                  await deleteProject(p.id);
+                                  await loadOrders();
+                                  flashMsg('Project deleted');
+                                }}
+                                className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* ENQUIRIES TAB */}
+              {tab === 'enquiries' && (
+                <div className="space-y-3">
+                  <h3 className="text-sm font-bold text-slate-900">Contact Us Enquiries ({enquiries.length})</h3>
+                  <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100">
+                    {enquiries.length === 0 ? (
+                      <div className="p-10 text-center text-xs text-slate-400">No enquiries received yet.</div>
+                    ) : (
+                      enquiries.map((eq) => (
+                        <div key={eq.id} className="p-4 text-xs space-y-1">
+                          <div className="flex flex-wrap justify-between gap-2">
+                            <span className="font-bold text-slate-900">{eq.name} ({eq.email}{eq.phone ? ` • ${eq.phone}` : ''})</span>
+                            <span className="text-slate-400">{new Date(eq.created_at).toLocaleString('en-IN')}</span>
+                          </div>
+                          <div className="font-semibold text-sky-700">{eq.subject}</div>
+                          <p className="text-slate-600">{eq.message}</p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+
               {/* CUSTOMERS TAB */}
               {tab === 'customers' && (
                 <div className="space-y-3">
@@ -1162,6 +1274,49 @@ export default function AdminPanel({ open, standalone = false, initialUnlocked =
             <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
               <button type="button" onClick={() => setEditingComp(null)} className="px-4 py-2 border border-slate-300 rounded-xl text-xs font-semibold text-slate-700 cursor-pointer">Cancel</button>
               <button type="submit" disabled={savingComp} className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold cursor-pointer">{savingComp ? 'Saving...' : 'Save Component'}</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {editingProject && (
+        <div className="fixed inset-0 z-[65] bg-slate-950/70 flex items-center justify-center p-4" onClick={() => setEditingProject(null)}>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                await upsertProject(projForm, editingProject?.id || null);
+                setEditingProject(null);
+                await loadOrders();
+                flashMsg(editingProject?.id ? 'Project updated!' : 'Project added!');
+              } catch (err) {
+                flashMsg(err.message, 'error');
+              }
+            }}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl shadow-2xl w-full max-w-xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]"
+          >
+            <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
+              <div className="font-bold text-sm">{editingProject.id ? 'Edit Project' : 'Add New Project'}</div>
+              <button type="button" onClick={() => setEditingProject(null)} className="text-slate-300 hover:text-white cursor-pointer"><X className="w-5 h-5" /></button>
+            </div>
+            <div className="p-5 overflow-y-auto space-y-3 text-xs">
+              <div><label className="block font-semibold text-slate-700 mb-1">Project Title *</label><input required value={projForm.title} onChange={(e) => setProjForm((p) => ({ ...p, title: e.target.value }))} className="w-full px-3 py-2 border border-slate-300 rounded-lg" /></div>
+              <div className="grid grid-cols-2 gap-3">
+                <div><label className="block font-semibold text-slate-700 mb-1">Category</label><input value={projForm.category} onChange={(e) => setProjForm((p) => ({ ...p, category: e.target.value }))} className="w-full px-3 py-2 border border-slate-300 rounded-lg" /></div>
+                <div><label className="block font-semibold text-slate-700 mb-1">Author</label><input value={projForm.author} onChange={(e) => setProjForm((p) => ({ ...p, author: e.target.value }))} className="w-full px-3 py-2 border border-slate-300 rounded-lg" /></div>
+              </div>
+              <div><label className="block font-semibold text-slate-700 mb-1">Summary</label><input value={projForm.summary} onChange={(e) => setProjForm((p) => ({ ...p, summary: e.target.value }))} className="w-full px-3 py-2 border border-slate-300 rounded-lg" /></div>
+              <div><label className="block font-semibold text-slate-700 mb-1">Components Used</label><input value={projForm.components_used} onChange={(e) => setProjForm((p) => ({ ...p, components_used: e.target.value }))} className="w-full px-3 py-2 border border-slate-300 rounded-lg" /></div>
+              <div><label className="block font-semibold text-slate-700 mb-1">Project Guide / Notes</label><textarea rows={4} value={projForm.content} onChange={(e) => setProjForm((p) => ({ ...p, content: e.target.value }))} className="w-full px-3 py-2 border border-slate-300 rounded-lg" /></div>
+              <label className="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+                <input type="checkbox" checked={projForm.is_active !== false} onChange={(e) => setProjForm((p) => ({ ...p, is_active: e.target.checked }))} />
+                <span>Visible on Storefront Project List</span>
+              </label>
+            </div>
+            <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+              <button type="button" onClick={() => setEditingProject(null)} className="px-4 py-2 border border-slate-300 rounded-xl text-xs font-semibold cursor-pointer">Cancel</button>
+              <button type="submit" className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold cursor-pointer">Save Project</button>
             </div>
           </form>
         </div>
