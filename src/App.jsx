@@ -244,19 +244,19 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       {/* Top Utility Bar */}
-      <div className="bg-slate-950 text-slate-300 text-xs relative z-40">
+      <div className="bg-[#2e1065] text-purple-100 text-xs relative z-40">
         <div className="max-w-[1280px] mx-auto px-4 py-1.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            <span>TechArtMedia Electronics · Verified Components</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-lime-400" />
+            <span>TechBasket By TechArtMedia · Electronics Components for Your Projects</span>
           </div>
           <div className="flex items-center gap-3 sm:gap-4">
             <div className="relative">
               <button
                 onClick={() => setMyAccOpen((o) => !o)}
-                className="inline-flex items-center gap-1 text-slate-200 hover:text-sky-300 cursor-pointer font-medium"
+                className="inline-flex items-center gap-1 text-purple-100 hover:text-lime-300 cursor-pointer font-medium"
               >
-                <User className="w-3.5 h-3.5 text-sky-400" />
+                <User className="w-3.5 h-3.5 text-lime-400" />
                 <span>{user ? (user.user_metadata?.full_name || 'My Account') : 'My Account'}</span>
                 <ChevronDown className="w-3 h-3" />
               </button>
@@ -334,11 +334,7 @@ export default function App() {
               }}
               className="flex items-center gap-2.5 text-left cursor-pointer"
             >
-              <img src="/techartmedia-logo.jpg" alt="TechArtMedia" className="h-11 w-auto object-contain rounded-md" />
-              <div className="hidden sm:block">
-                <div className="font-bold text-base leading-tight text-slate-900">TechArtMedia</div>
-                <div className="text-[11px] font-semibold text-emerald-700 uppercase tracking-wider">Hardware & Components</div>
-              </div>
+              <img src="/techbasket-logo.jpg" alt="TechBasket By TechArtMedia" className="h-12 w-auto object-contain rounded-md" />
             </button>
           </div>
 
@@ -349,13 +345,13 @@ export default function App() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search part number, MPN, SKU or component..."
-              className="flex-1 pl-4 pr-3 py-2 text-sm border border-slate-300 rounded-l-xl focus:outline-none focus:border-sky-600 bg-slate-50 focus:bg-white"
+              className="flex-1 pl-4 pr-3 py-2 text-sm border border-purple-200 rounded-l-xl focus:outline-none focus:border-violet-600 bg-slate-50 focus:bg-white"
             />
             <button
               onClick={() => {}}
-              className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium rounded-r-xl flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 bg-violet-700 hover:bg-violet-800 text-white text-sm font-medium rounded-r-xl flex items-center gap-1.5 cursor-pointer"
             >
-              <Search className="w-4 h-4 text-sky-400" />
+              <Search className="w-4 h-4 text-lime-400" />
               <span className="hidden sm:inline">Search</span>
             </button>
           </div>
@@ -363,7 +359,7 @@ export default function App() {
           {/* Support & Cart */}
           <div className="flex items-center gap-4">
             <div className="hidden lg:flex items-center gap-2 text-xs">
-              <div className="p-2 rounded-lg bg-emerald-50 text-emerald-700">
+              <div className="p-2 rounded-lg bg-purple-50 text-violet-700">
                 <Phone className="w-4 h-4" />
               </div>
               <div>
@@ -374,40 +370,40 @@ export default function App() {
 
             <button
               onClick={() => setCartOpen(true)}
-              className="flex items-center gap-2.5 px-3.5 py-2 rounded-xl border border-slate-300 hover:border-sky-500 bg-white transition cursor-pointer shadow-2xs"
+              className="flex items-center gap-2.5 px-3.5 py-2 rounded-xl border border-purple-200 hover:border-violet-500 bg-white transition cursor-pointer shadow-2xs"
             >
               <div className="relative">
-                <ShoppingCart className="w-5 h-5 text-sky-600" />
+                <ShoppingCart className="w-5 h-5 text-violet-700" />
                 {cartStats.count > 0 && (
-                  <span className="absolute -top-2 -right-2 bg-amber-500 text-slate-950 text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center">
+                  <span className="absolute -top-2 -right-2 bg-lime-500 text-slate-950 text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center">
                     {cartStats.count}
                   </span>
                 )}
               </div>
               <div className="text-left text-xs leading-tight">
                 <div className="font-semibold text-slate-900">Cart ({cartStats.count})</div>
-                <div className="text-emerald-700 font-semibold">{formatRs(cartStats.total, cur)}</div>
+                <div className="text-lime-700 font-semibold">{formatRs(cartStats.total, cur)}</div>
               </div>
             </button>
           </div>
         </div>
 
         {/* Navigation Bar */}
-        <div className="bg-slate-900 text-white text-sm border-t border-slate-800 relative z-30">
+        <div className="bg-[#3b0764] text-white text-sm border-t border-purple-800 relative z-30">
           <div className="max-w-[1280px] mx-auto px-4 flex flex-wrap items-center gap-x-5 gap-y-1">
             <button
               onClick={() => {
                 setSelectedCategory('ALL');
                 setSelectedSub('ALL');
               }}
-              className="bg-gradient-to-r from-emerald-600 to-sky-600 hover:from-emerald-500 hover:to-sky-500 px-4 py-2.5 font-semibold flex items-center gap-2 whitespace-nowrap cursor-pointer"
+              className="bg-gradient-to-r from-violet-600 to-lime-500 hover:from-violet-500 hover:to-lime-400 text-white px-4 py-2.5 font-semibold flex items-center gap-2 whitespace-nowrap cursor-pointer"
             >
               All Categories <ChevronDown className="w-4 h-4" />
             </button>
-            <a href="#categories-grid" className="py-2.5 hover:text-sky-300 whitespace-nowrap font-medium">
+            <a href="#categories-grid" className="py-2.5 hover:text-lime-300 whitespace-nowrap font-medium">
               Shop by Category
             </a>
-            <a href="#new-arrivals" className="py-2.5 hover:text-sky-300 whitespace-nowrap font-medium">
+            <a href="#new-arrivals" className="py-2.5 hover:text-lime-300 whitespace-nowrap font-medium">
               New Arrivals
             </a>
 
@@ -415,7 +411,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setResourcesOpen((o) => !o)}
-                className="py-2.5 hover:text-sky-300 whitespace-nowrap font-medium inline-flex items-center gap-1 cursor-pointer"
+                className="py-2.5 hover:text-lime-300 whitespace-nowrap font-medium inline-flex items-center gap-1 cursor-pointer"
               >
                 Resources <ChevronDown className="w-3.5 h-3.5" />
               </button>
@@ -482,9 +478,9 @@ export default function App() {
       <div className="max-w-[1280px] w-full mx-auto px-4 py-6 flex-1 grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
         {/* Left 23-Category Sidebar */}
         <aside className={`${mobileMenuOpen ? 'block' : 'hidden'} md:block md:col-span-3 bg-white rounded-xl border border-slate-200 overflow-hidden shadow-2xs`}>
-          <div className="px-4 py-3 bg-slate-900 text-white font-semibold text-sm flex items-center justify-between">
+          <div className="px-4 py-3 bg-[#3b0764] text-white font-semibold text-sm flex items-center justify-between">
             <span>Product Categories</span>
-            <span className="text-[11px] text-slate-400">{visibleComponents.length} SKUs</span>
+            <span className="text-[11px] text-lime-300">{visibleComponents.length} SKUs</span>
           </div>
           <ul className="divide-y divide-slate-100 text-xs">
             <li>
@@ -494,8 +490,8 @@ export default function App() {
                   setSelectedSub('ALL');
                   setMobileMenuOpen(false);
                 }}
-                className={`w-full px-4 py-2.5 flex items-center justify-between text-left hover:bg-slate-50 cursor-pointer ${
-                  selectedCategory === 'ALL' ? 'font-bold text-sky-700 bg-sky-50/70 border-l-4 border-sky-600' : 'text-slate-700'
+                className={`w-full px-4 py-2.5 flex items-center justify-between text-left hover:bg-purple-50/50 cursor-pointer ${
+                  selectedCategory === 'ALL' ? 'font-bold text-violet-700 bg-purple-50 border-l-4 border-violet-600' : 'text-slate-700'
                 }`}
               >
                 <span>All Components</span>
@@ -584,11 +580,11 @@ export default function App() {
                         }}
                         className={`p-3 rounded-xl border text-center flex flex-col items-center gap-2 transition cursor-pointer ${
                           active
-                            ? 'bg-sky-50 border-sky-500 text-sky-800 shadow-xs'
-                            : 'bg-white border-slate-200 hover:border-sky-300 text-slate-800'
+                            ? 'bg-purple-50 border-violet-600 text-violet-900 shadow-xs'
+                            : 'bg-white border-slate-200 hover:border-violet-300 text-slate-800'
                         }`}
                       >
-                        <div className={`p-2 rounded-lg ${active ? 'bg-sky-100 text-sky-700' : 'bg-slate-100 text-emerald-700'}`}>
+                        <div className={`p-2 rounded-lg ${active ? 'bg-violet-100 text-violet-700' : 'bg-purple-50 text-lime-600'}`}>
                           <Icon className="w-4 h-4" />
                         </div>
                         <span className="text-[11px] font-semibold leading-tight">{fc.name}</span>
@@ -632,7 +628,7 @@ export default function App() {
                           </div>
                           <button
                             onClick={() => (p.stock_qty > 0 ? addToCart(p, 1) : setActiveProduct(p))}
-                            className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold rounded-lg cursor-pointer"
+                            className="px-2.5 py-1 bg-violet-700 hover:bg-violet-800 text-white text-[11px] font-semibold rounded-lg cursor-pointer"
                           >
                             {p.stock_qty > 0 ? 'Add' : 'View'}
                           </button>
@@ -839,7 +835,7 @@ export default function App() {
                           ) : (
                             <button
                               onClick={() => addToCart(p, 1)}
-                              className="flex-1 py-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition cursor-pointer"
+                              className="flex-1 py-1.5 text-xs font-semibold bg-violet-700 hover:bg-violet-800 text-white rounded-lg transition cursor-pointer"
                             >
                               Add to Cart
                             </button>
@@ -863,9 +859,9 @@ export default function App() {
           </section>
 
           {/* Informational Brand Section */}
-          <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-2 text-xs text-slate-600 leading-relaxed">
-            <h3 className="text-sm font-bold text-slate-900">
-              TechArtMedia Hardware & Electronics Division
+          <section className="bg-white rounded-xl border border-purple-100 p-5 space-y-2 text-xs text-slate-600 leading-relaxed">
+            <h3 className="text-sm font-bold text-violet-900">
+              TechBasket By TechArtMedia — Electronics Components for Your Projects
             </h3>
             <p>
               Built for makers, embedded engineers, and OEM manufacturers across India. Every component in this catalog is
@@ -876,41 +872,41 @@ export default function App() {
       </div>
 
       {/* Dark Footer */}
-      <footer id="footer-contact" className="bg-slate-950 text-slate-300 mt-10 border-t border-slate-800">
+      <footer id="footer-contact" className="bg-[#1e0b36] text-purple-100 mt-10 border-t border-purple-900">
         <div className="max-w-[1280px] mx-auto px-4 py-10">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 text-xs">
             <div className="space-y-2">
               <h4 className="text-sm font-bold text-white uppercase tracking-wider mb-3">Information</h4>
               <ul className="space-y-1.5">
-                <li><button onClick={() => setActiveInfoPage(INFO_PAGES.faq)} className="hover:text-sky-300 cursor-pointer">FAQ</button></li>
-                <li><button onClick={() => setActiveInfoPage(INFO_PAGES.about)} className="hover:text-sky-300 cursor-pointer">About TechArtMedia</button></li>
-                <li><button onClick={() => setActiveInfoPage(INFO_PAGES.shipping)} className="hover:text-sky-300 cursor-pointer">Shipping & Return Policy</button></li>
-                <li><button onClick={() => setActiveInfoPage(INFO_PAGES.payment)} className="hover:text-sky-300 cursor-pointer">Payment Information</button></li>
-                <li><button onClick={() => setActiveInfoPage(INFO_PAGES.privacy)} className="hover:text-sky-300 cursor-pointer">Privacy & Terms</button></li>
+                <li><button onClick={() => setActiveInfoPage(INFO_PAGES.faq)} className="hover:text-lime-300 cursor-pointer">FAQ</button></li>
+                <li><button onClick={() => setActiveInfoPage(INFO_PAGES.about)} className="hover:text-lime-300 cursor-pointer">About TechBasket</button></li>
+                <li><button onClick={() => setActiveInfoPage(INFO_PAGES.shipping)} className="hover:text-lime-300 cursor-pointer">Shipping & Return Policy</button></li>
+                <li><button onClick={() => setActiveInfoPage(INFO_PAGES.payment)} className="hover:text-lime-300 cursor-pointer">Payment Information</button></li>
+                <li><button onClick={() => setActiveInfoPage(INFO_PAGES.privacy)} className="hover:text-lime-300 cursor-pointer">Privacy & Terms</button></li>
               </ul>
             </div>
             <div className="space-y-2">
               <h4 className="text-sm font-bold text-white uppercase tracking-wider mb-3">Explore & Resources</h4>
               <ul className="space-y-1.5">
-                <li><button onClick={() => setActiveInfoPage(RESOURCE_PAGES.projects)} className="hover:text-sky-300 cursor-pointer">Engineering Projects</button></li>
-                <li><button onClick={() => setActiveInfoPage(RESOURCE_PAGES.tutorials)} className="hover:text-sky-300 cursor-pointer">Hardware Tutorials</button></li>
-                <li><button onClick={() => setActiveInfoPage(RESOURCE_PAGES.codelibrary)} className="hover:text-sky-300 cursor-pointer">Code Library & Pinouts</button></li>
-                <li><button onClick={() => setAccountOpen(true)} className="hover:text-sky-300 cursor-pointer">My Account & Order History</button></li>
+                <li><button onClick={() => setProjectsOpen(true)} className="hover:text-lime-300 cursor-pointer">Projects (Project List)</button></li>
+                <li><button onClick={() => setActiveInfoPage(RESOURCE_PAGES.tutorials)} className="hover:text-lime-300 cursor-pointer">Hardware Tutorials</button></li>
+                <li><button onClick={() => setActiveInfoPage(RESOURCE_PAGES.codelibrary)} className="hover:text-lime-300 cursor-pointer">Code Library & Pinouts</button></li>
+                <li><button onClick={() => setAccountOpen(true)} className="hover:text-lime-300 cursor-pointer">My Account & Order History</button></li>
               </ul>
             </div>
             <div className="space-y-2">
               <h4 className="text-sm font-bold text-white uppercase tracking-wider mb-3">Get in Touch</h4>
-              <p className="font-semibold text-white">{settings.company_name || 'TechArtMedia Electronics'}</p>
+              <p className="font-semibold text-white">{settings.company_name || 'TechBasket By TechArtMedia'}</p>
               <p>{settings.company_address || 'Shop 14, Tech Hub Market, Station Road'}</p>
               <p>Phone / WhatsApp: {settings.company_phone || '+91 80870 84597'}</p>
               {settings.company_gstin && <p>GSTIN: {settings.company_gstin}</p>}
-              <p className="text-slate-400 pt-1">UPI: 8087084597@ptsbi · Cards · Net Banking · NEFT/IMPS</p>
+              <p className="text-purple-300 pt-1">UPI: 8087084597@ptsbi · Cards · Net Banking · NEFT/IMPS</p>
             </div>
           </div>
         </div>
 
-        <div className="bg-gradient-to-r from-emerald-700 via-sky-700 to-slate-900 text-white text-xs py-3 text-center font-medium">
-          Copyright © {new Date().getFullYear()} TechArtMedia Electronics. All Rights Reserved.
+        <div className="bg-gradient-to-r from-violet-700 via-purple-700 to-lime-600 text-white text-xs py-3 text-center font-semibold">
+          Copyright © {new Date().getFullYear()} TechBasket By TechArtMedia. All Rights Reserved.
         </div>
       </footer>
 
