@@ -171,6 +171,7 @@ export default function CheckoutModal({ open, onClose, cart, onClear, onEditCart
         options: { data: { full_name: regName.trim(), phone: regPhone.trim() } }
       });
       if (signErr) throw signErr;
+      await supabase.rpc('auto_confirm_user', { p_email: regEmail.trim() });
       if (data.session) await supabase.auth.signOut();
       setLoginEmail(regEmail.trim());
       setRegPass('');

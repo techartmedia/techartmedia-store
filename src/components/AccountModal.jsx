@@ -92,6 +92,13 @@ export default function AccountModal({ open, initialMode = 'login', onClose, use
           }
         });
         if (error) throw error;
+        if (data?.user?.identities?.length === 0) {
+          setPassword('');
+          setMode('login');
+          setAuthMsg('An account with this email already exists. Please login below.');
+          return;
+        }
+        await supabase.rpc('auto_confirm_user', { p_email: email.trim() });
         if (data.session) {
           await supabase.auth.signOut();
           onAuthChange?.(null);
