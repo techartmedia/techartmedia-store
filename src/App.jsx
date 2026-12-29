@@ -334,7 +334,12 @@ export default function App() {
               }}
               className="flex items-center text-left cursor-pointer shrink-0"
             >
-              <img src="/techbasket-logo.jpg" alt="TechBasket By TechArtMedia" className="h-14 sm:h-[72px] w-auto object-contain" />
+              <img
+                src="/techbasket-logo.png"
+                alt="TechBasket By TechArtMedia"
+                className="h-16 sm:h-20 w-auto object-contain"
+                style={{ imageRendering: '-webkit-optimize-contrast' }}
+              />
             </button>
           </div>
 
