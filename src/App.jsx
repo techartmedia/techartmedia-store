@@ -318,8 +318,8 @@ export default function App() {
 
       {/* Sticky Main Header */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-2xs">
-        <div className="max-w-[1280px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+        <div className="max-w-[1280px] mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3 shrink-0">
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="md:hidden p-1.5 text-slate-700 border border-slate-300 rounded-lg cursor-pointer"
@@ -332,14 +332,14 @@ export default function App() {
                 setSelectedSub('ALL');
                 setSearch('');
               }}
-              className="flex items-center gap-2.5 text-left cursor-pointer"
+              className="flex items-center text-left cursor-pointer shrink-0"
             >
-              <img src="/techbasket-logo.jpg" alt="TechBasket By TechArtMedia" className="h-12 w-auto object-contain rounded-md" />
+              <img src="/techbasket-logo.jpg" alt="TechBasket By TechArtMedia" className="h-14 sm:h-[72px] w-auto object-contain" />
             </button>
           </div>
 
           {/* Search Bar */}
-          <div className="flex-1 max-w-xl min-w-[220px] flex">
+          <div className="flex-1 max-w-lg min-w-[220px] flex">
             <input
               type="text"
               value={search}
