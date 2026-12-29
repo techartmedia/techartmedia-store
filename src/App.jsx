@@ -416,7 +416,7 @@ export default function App() {
                 Resources <ChevronDown className="w-3.5 h-3.5" />
               </button>
               {resourcesOpen && (
-                <div className="absolute left-0 top-full mt-0.5 bg-white text-slate-800 border border-slate-200 rounded-xl shadow-2xl py-1.5 w-52 z-50 text-xs">
+                <div className="absolute left-0 top-full mt-0.5 bg-white text-slate-800 border border-slate-200 rounded-xl shadow-2xl py-1.5 w-48 z-50 text-xs">
                   <button
                     onClick={() => {
                       setProjectsOpen(true);
@@ -431,26 +431,10 @@ export default function App() {
                       setProjectsOpen(true);
                       setResourcesOpen(false);
                     }}
-                    className="w-full pl-6 pr-3.5 py-1.5 text-left hover:bg-slate-50 font-medium text-sky-700 cursor-pointer"
+                    className="w-full pl-6 pr-3.5 py-1.5 text-left hover:bg-slate-50 font-medium text-violet-700 cursor-pointer"
                   >
                     › Project List
                   </button>
-                  {[
-                    ['tutorials', 'Tutorials'],
-                    ['codelibrary', 'Code Library'],
-                    ['blog', 'Engineering Blog']
-                  ].map(([key, label]) => (
-                    <button
-                      key={key}
-                      onClick={() => {
-                        setActiveInfoPage(RESOURCE_PAGES[key]);
-                        setResourcesOpen(false);
-                      }}
-                      className="w-full px-3.5 py-2 text-left hover:bg-slate-50 font-medium cursor-pointer"
-                    >
-                      {label}
-                    </button>
-                  ))}
                 </div>
               )}
             </div>
@@ -889,8 +873,6 @@ export default function App() {
               <h4 className="text-sm font-bold text-white uppercase tracking-wider mb-3">Explore & Resources</h4>
               <ul className="space-y-1.5">
                 <li><button onClick={() => setProjectsOpen(true)} className="hover:text-lime-300 cursor-pointer">Projects (Project List)</button></li>
-                <li><button onClick={() => setActiveInfoPage(RESOURCE_PAGES.tutorials)} className="hover:text-lime-300 cursor-pointer">Hardware Tutorials</button></li>
-                <li><button onClick={() => setActiveInfoPage(RESOURCE_PAGES.codelibrary)} className="hover:text-lime-300 cursor-pointer">Code Library & Pinouts</button></li>
                 <li><button onClick={() => setAccountOpen(true)} className="hover:text-lime-300 cursor-pointer">My Account & Order History</button></li>
               </ul>
             </div>
